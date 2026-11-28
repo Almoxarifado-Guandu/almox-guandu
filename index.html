@@ -1605,9 +1605,10 @@ function estoqueRowsTodas(){
     return {
       _raw:e, "Obra":e.obra, "Material":e.material, "Nome":m.nome, "Categoria":m.categoria,
       "Crítico": m.critico?"Sim":"Não",
-      "Saldo Atual":e.saldoAtual||0, "Reservado":e.reservado||0, "Disponível": calcDisponivel(e),
-      "Mínimo":e.minimo||0, "Endereço":e.endereco||"—",
+      "Saldo Atual":e.saldoAtual||0,
       "Saídas (Total)": totalMap.get(chave)||0, "Saídas (Mês)": mesMap.get(chave)||0,
+      "Reservado":e.reservado||0, "Disponível": calcDisponivel(e),
+      "Mínimo":e.minimo||0, "Endereço":e.endereco||"—",
       "Situação": calcSituacaoEstoque(calcDisponivel(e), e.minimo),
       "Ação": e.id,
     };
