@@ -1472,7 +1472,7 @@ function viewRetiradaKiosk(){
         <div><label class="field-label">Obra</label><select name="obra">${obrasAtivas().map(o=>`<option value="${o.codigo}">${o.codigo} — ${esc(o.nome)}</option>`).join("")}</select></div>
         <div><label class="field-label">Tipo</label><select name="tipo"><option value="saida">Saída (retirada de material)</option><option value="entrada">Entrada (recebimento)</option></select></div>
         <div><label class="field-label">Material</label>
-          <select name="material" required>
+          <select name="material" required data-matbusca>
             <option value="">Selecione…</option>
             ${STATE.materiais.map(m=>`<option value="${m.codigo}">${m.codigo} — ${esc(m.nome)}${m.critico?" ⚠":""}</option>`).join("")}
           </select>
@@ -1764,7 +1764,7 @@ function openModalProgramacao(existing){
         <div style="font-size:11px;color:var(--text-faint);margin-top:3px">Ao escolher uma RM, a retirada feita a partir desta atividade atualiza o atendimento dela automaticamente.</div>
       </div>
       <div style="grid-column:span 2"><label class="field-label">Material</label>
-        <select name="material" id="prog-material-select" required><option value="">Selecione…</option>${programacaoMaterialOptionsHTML(rmInicial, existing)}</select>
+        <select name="material" id="prog-material-select" required data-matbusca><option value="">Selecione…</option>${programacaoMaterialOptionsHTML(rmInicial, existing)}</select>
       </div>
       <div><label class="field-label">Quantidade prevista</label><input type="number" min="0.01" step="0.01" name="quantidadePrevista" id="prog-qtd-input" value="${existing?existing.quantidadePrevista:''}" required></div>
       <div><label class="field-label">Responsável / Equipe</label><input name="responsavel" value="${existing?esc(existing.responsavel||''):''}" placeholder="Ex: Equipe Munck" list="equipe-lista-prog">${nomesDatalistHTML('equipe-lista-prog', EQUIPE_MOVIMENTACAO)}</div>
@@ -1912,7 +1912,7 @@ function reportFilterBarHTML(){
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px">
       <div><label class="field-label">Período Inicial</label><input type="date" id="f-periodoIni" value="${fs.periodoIni}"></div>
       <div><label class="field-label">Período Final</label><input type="date" id="f-periodoFim" value="${fs.periodoFim}"></div>
-      <div><label class="field-label">Material</label><select id="f-material"><option value="">Todos</option>${STATE.materiais.map(m=>`<option value="${m.codigo}" ${fs.material===m.codigo?'selected':''}>${m.codigo}</option>`).join("")}</select></div>
+      <div><label class="field-label">Material</label><select id="f-material" data-matbusca><option value="">Todos</option>${STATE.materiais.map(m=>`<option value="${m.codigo}" ${fs.material===m.codigo?'selected':''}>${m.codigo}</option>`).join("")}</select></div>
       <div><label class="field-label">Categoria</label><select id="f-categoria"><option value="">Todas</option>${CATEGORIAS.map(c=>`<option ${fs.categoria===c?'selected':''}>${c}</option>`).join("")}</select></div>
       <div><label class="field-label">Material Crítico</label><select id="f-critico"><option value="todos">Todos</option><option value="sim" ${fs.critico==='sim'?'selected':''}>Sim</option><option value="nao" ${fs.critico==='nao'?'selected':''}>Não</option></select></div>
       <div><label class="field-label">Fornecedor</label><select id="f-fornecedor"><option value="">Todos</option>${STATE.fornecedores.map(f=>`<option value="${f.codigo}" ${fs.fornecedor===f.codigo?'selected':''}>${esc(f.nome)}</option>`).join("")}</select></div>
@@ -2268,7 +2268,7 @@ function openModalMovimentacao(){
     <form id="form-mov" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       <div><label class="field-label">Tipo</label><select name="tipo"><option value="entrada">Entrada</option><option value="saida">Saída</option></select></div>
       <div><label class="field-label">Obra</label><select name="obra">${obrasAtivas().map(o=>`<option value="${o.codigo}">${o.codigo}</option>`).join("")}</select></div>
-      <div style="grid-column:span 2"><label class="field-label">Material</label><select name="material">${STATE.materiais.map(m=>`<option value="${m.codigo}">${m.codigo} — ${esc(m.nome)}</option>`).join("")}</select></div>
+      <div style="grid-column:span 2"><label class="field-label">Material</label><select name="material" data-matbusca>${STATE.materiais.map(m=>`<option value="${m.codigo}">${m.codigo} — ${esc(m.nome)}</option>`).join("")}</select></div>
       <div><label class="field-label">Quantidade</label><input type="number" min="0.01" step="0.01" name="quantidade" required></div>
       <div><label class="field-label">Lote</label><input name="lote" placeholder="Nº do lote"></div>
       <div><label class="field-label">Validade (se entrada)</label><input type="date" name="validade"></div>
@@ -2303,7 +2303,7 @@ function openModalAjuste(){
     ${modalHeader("Ajuste de Inventário")}
     <form id="form-ajuste" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       <div><label class="field-label">Obra</label><select name="obra">${obrasAtivas().map(o=>`<option value="${o.codigo}">${o.codigo}</option>`).join("")}</select></div>
-      <div><label class="field-label">Material</label><select name="material">${STATE.materiais.map(m=>`<option value="${m.codigo}">${m.codigo}</option>`).join("")}</select></div>
+      <div><label class="field-label">Material</label><select name="material" data-matbusca>${STATE.materiais.map(m=>`<option value="${m.codigo}">${m.codigo}</option>`).join("")}</select></div>
       <div><label class="field-label">Saldo Contado (inventário físico)</label><input type="number" step="0.01" name="saldoContado" required></div>
       <div><label class="field-label">Responsável</label><input name="responsavel" list="responsaveis-lista-ajuste">${responsavelDatalistHTML('responsaveis-lista-ajuste')}</div>
       <div style="grid-column:span 2"><label class="field-label">Observação / Justificativa</label><textarea name="observacao" rows="2"></textarea></div>
@@ -2422,7 +2422,7 @@ function openModalRM(numero){
 }
 function itemRowHTML(i,idx){
   return `<div style="display:flex;gap:6px;margin-bottom:6px" data-item-row>
-    <select name="item-material" style="flex:2">${STATE.materiais.map(m=>`<option value="${m.codigo}" ${i.material===m.codigo?'selected':''}>${m.codigo} — ${esc(m.nome)}</option>`).join("")}</select>
+    <select name="item-material" style="flex:2" data-matbusca>${STATE.materiais.map(m=>`<option value="${m.codigo}" ${i.material===m.codigo?'selected':''}>${m.codigo} — ${esc(m.nome)}</option>`).join("")}</select>
     <input name="item-qtd" type="number" min="0.01" step="0.01" placeholder="Qtd" value="${i.qtd||''}" style="flex:1">
     <button type="button" class="btn btn-danger btn-sm" data-remove-item>✕</button>
   </div>`;
@@ -2545,6 +2545,7 @@ function openModalMaterial(codigo){
     try{
       const fd=new FormData(e.target);
       const codigo=fd.get('codigo');
+      if(!m && STATE.materiais.some(x=>x.codigo===codigo)){ toast("Já existe um material com o código "+codigo+". Use outro código.","error"); return; }
       const ok = await dbSet("materiais", codigo, {codigo, nome:fd.get('nome'), categoria:fd.get('categoria'), unidade:fd.get('unidade'), critico: fd.get('critico')==="true"});
       if(ok){ toast("Material salvo.","success"); closeModal(); }
     } finally {
@@ -2572,6 +2573,7 @@ function openModalObra(codigo){
     fObra.dataset.enviando = "1"; if(__btn) __btn.disabled = true;
     try{
       const fd=new FormData(e.target); const codigo=fd.get('codigo');
+      if(!o && STATE.obras.some(x=>x.codigo===codigo)){ toast("Já existe uma obra com o código "+codigo+". Use outro código.","error"); return; }
       const ok = await dbSet("obras", codigo, {codigo, nome:fd.get('nome'), ativa: fd.get('ativa')==="true"});
       if(ok){ toast("Obra salva.","success"); closeModal(); }
     } finally {
@@ -2600,6 +2602,7 @@ function openModalFornecedor(codigo){
     fForn.dataset.enviando = "1"; if(__btn) __btn.disabled = true;
     try{
       const fd=new FormData(e.target); const codigo=fd.get('codigo');
+      if(!f && STATE.fornecedores.some(x=>x.codigo===codigo)){ toast("Já existe um fornecedor com o código "+codigo+". Use outro código.","error"); return; }
       const ok = await dbSet("fornecedores", codigo, {codigo, nome:fd.get('nome'), cidade:fd.get('cidade'), uf:fd.get('uf')});
       if(ok){ toast("Fornecedor salvo.","success"); closeModal(); }
     } finally {
@@ -2619,6 +2622,98 @@ async function boot(){
   await startSubscriptions();
   await maybeSeed();
 }
+</script>
+<script>
+/* ============================================================
+   BUSCA DE MATERIAL nos campos de seleção (select com data-matbusca)
+   Coloca uma caixa "Buscar…" acima da lista e filtra os itens enquanto
+   a pessoa digita (nome ou código, sem diferenciar acento/maiúscula).
+   O <select> continua sendo quem guarda o valor — o resto do sistema
+   não precisa saber que a busca existe.
+   ============================================================ */
+(function(){
+  var LIMITE = 200; // máximo de itens exibidos por busca
+  function norm(s){ return String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase(); }
+  function capturar(sel){
+    sel._matMaster = Array.prototype.map.call(sel.options, function(o){ return {v:o.value, t:o.textContent}; });
+  }
+  function preencher(sel, itens, valor){
+    var frag = document.createDocumentFragment();
+    itens.forEach(function(it){ var o=document.createElement("option"); o.value=it.v; o.textContent=it.t; frag.appendChild(o); });
+    sel.innerHTML = ""; sel.appendChild(frag);
+    if(valor!==undefined){
+      var achou = itens.some(function(it){ return it.v===valor; });
+      if(achou) sel.value = valor; else sel.selectedIndex = 0;
+    }
+    if(sel._matObs) sel._matObs.takeRecords(); // ignora a mudança que nós mesmos fizemos
+  }
+  function aplicar(sel, input, info){
+    var q = norm(input.value).trim();
+    var master = sel._matMaster || [];
+    var vazios = master.filter(function(it){ return it.v===""; });
+    var ehFiltro = vazios.length && /^todos?/i.test(vazios[0].t.trim()); // ex.: filtro de relatório ("Todos")
+    if(!q){
+      var atual = sel.value;
+      preencher(sel, master, atual);
+      sel.setCustomValidity(""); info.textContent = ""; info.style.color = "";
+      return;
+    }
+    var termos = q.split(/\s+/);
+    var achados = master.filter(function(it){ return it.v!=="" && termos.every(function(t){ return norm(it.t).indexOf(t)>-1; }); });
+    if(!achados.length){
+      sel.setCustomValidity("Nenhum material corresponde à busca. Ajuste o texto da busca.");
+      info.textContent = "Nenhum material encontrado — ajuste a busca";
+      info.style.color = "var(--bad)";
+      return;
+    }
+    sel.setCustomValidity(""); info.style.color = "";
+    var mostrar = achados.slice(0, LIMITE);
+    var antes = sel.value;
+    preencher(sel, vazios.concat(mostrar));
+    // Seleciona automaticamente quando só há 1 resultado; mantém a escolha anterior se ela ainda estiver na lista.
+    var alvo;
+    if(ehFiltro) alvo = mostrar.some(function(it){ return it.v===antes; }) ? antes : ""; // filtros nunca escolhem sozinhos
+    else if(achados.length===1) alvo = achados[0].v;
+    else if(mostrar.some(function(it){ return it.v===antes; })) alvo = antes;
+    else alvo = vazios.length ? "" : mostrar[0].v;
+    sel.value = alvo;
+    if(sel.selectedIndex<0) sel.selectedIndex = 0;
+    info.textContent = achados.length + (achados.length===1 ? " material encontrado" : " materiais encontrados") +
+      (achados.length>LIMITE ? " — mostrando os "+LIMITE+" primeiros, refine a busca" : "") +
+      (!ehFiltro && achados.length>1 && !vazios.length ? " — confira o item selecionado" : "");
+    if(!ehFiltro && sel.value!==antes) sel.dispatchEvent(new Event("change",{bubbles:true}));
+  }
+  function melhorar(sel){
+    if(sel._matOk) return; sel._matOk = true;
+    capturar(sel);
+    var wrap = document.createElement("div");
+    wrap.style.cssText = "display:flex;flex-direction:column;gap:3px;min-width:0;" + (sel.style.flex ? "flex:"+sel.style.flex+";" : "");
+    sel.style.flex = "";
+    var input = document.createElement("input");
+    input.type = "search"; input.placeholder = "🔎 Buscar material por nome ou código…";
+    input.autocomplete = "off"; input.setAttribute("aria-label","Buscar material");
+    var info = document.createElement("div");
+    info.style.cssText = "font-size:11px;color:var(--text-faint);min-height:0";
+    sel.parentNode.insertBefore(wrap, sel);
+    wrap.appendChild(input); wrap.appendChild(info); wrap.appendChild(sel);
+    var t;
+    input.addEventListener("input", function(){ clearTimeout(t); t = setTimeout(function(){ aplicar(sel,input,info); }, 150); });
+    // Enter na caixa de busca NÃO pode enviar o formulário
+    input.addEventListener("keydown", function(e){ if(e.key==="Enter") e.preventDefault(); });
+    // Se outra parte do sistema trocar as opções do select (ex.: ao escolher uma RM), recomeça a busca do zero
+    sel._matObs = new MutationObserver(function(){ capturar(sel); input.value=""; info.textContent=""; sel.setCustomValidity(""); });
+    sel._matObs.observe(sel, {childList:true});
+  }
+  function varrer(no){
+    if(!no || no.nodeType!==1) return;
+    if(no.matches && no.matches("select[data-matbusca]")) melhorar(no);
+    if(no.querySelectorAll) Array.prototype.forEach.call(no.querySelectorAll("select[data-matbusca]"), melhorar);
+  }
+  new MutationObserver(function(muts){
+    muts.forEach(function(m){ Array.prototype.forEach.call(m.addedNodes, varrer); });
+  }).observe(document.body, {childList:true, subtree:true});
+  varrer(document.body);
+})();
 </script>
 </body>
 </html>
