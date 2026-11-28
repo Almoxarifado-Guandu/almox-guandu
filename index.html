@@ -2694,6 +2694,13 @@ function openModalRM(numero){
         ${!rm?`<div style="font-size:11px;color:var(--text-faint);margin-top:3px">Retirada de Estoque já sai do almoxarifado na hora e fecha a RM automaticamente. Solicitação de Compra segue o fluxo de status até a entrega.</div>`:""}
       </div>
       <div><label class="field-label">Obra</label><select name="obra" ${rm?'disabled':''}>${obrasAtivas().map(o=>`<option value="${o.codigo}" ${rm&&rm.obra===o.codigo?'selected':''}>${o.codigo}</option>`).join("")}</select></div>
+      ${rm? "" : `
+      <div style="grid-column:span 2">
+        <label class="field-label">Nº da RM / Controle de Saída</label>
+        <input name="numero_rm" id="rm-numero-input" placeholder="Ex: 6861 ou RM-1306-6861 — deixe em branco para gerar automático">
+        <div id="rm-numero-status" style="font-size:11px;color:var(--text-faint);margin-top:3px">Digite o número do controle em papel (vira RM-&lt;obra&gt;-6861) ou o código completo. Deixe em branco pra gerar um número automático.</div>
+      </div>
+      `}
       <div><label class="field-label">Data de Solicitação</label><input type="date" name="abertura" value="${rm?rm.abertura:todayISO()}" required></div>
       <div><label class="field-label">Previsão de Atendimento</label><input type="date" name="previsao" value="${rm?rm.previsao:''}" required></div>
       <div><label class="field-label">Solicitante</label><input name="solicitante" value="${rm?esc(rm.solicitante):''}" required></div>
@@ -2715,6 +2722,26 @@ function openModalRM(numero){
     </form>
   `);
   wireModalClose();
+  if(!rm){
+    const numeroInput = document.getElementById('rm-numero-input');
+    const numeroStatus = document.getElementById('rm-numero-status');
+    const numeroStatusPadrao = numeroStatus.innerHTML;
+    const obraSelectRM = document.querySelector('[name="obra"]');
+    function checarNumeroRM(){
+      const raw = (numeroInput.value||"").trim();
+      if(!raw){ numeroStatus.innerHTML = numeroStatusPadrao; numeroStatus.style.color = ""; return; }
+      const code = /^\d+$/.test(raw) ? `RM-${obraSelectRM.value}-${raw.padStart(4,"0")}` : raw.toUpperCase();
+      if(STATE.requisicoes.some(r=>r.numero===code)){
+        numeroStatus.innerHTML = `⚠ Já existe uma RM "${esc(code)}" — escolha outro número ou abra ela pra editar.`;
+        numeroStatus.style.color = "var(--bad, #c0392b)";
+      } else {
+        numeroStatus.innerHTML = `Será criada como "${esc(code)}".`;
+        numeroStatus.style.color = "var(--good, #1a7f37)";
+      }
+    }
+    numeroInput.addEventListener('input', checarNumeroRM);
+    obraSelectRM.addEventListener('change', checarNumeroRM);
+  }
   const addBtn = document.getElementById('add-item');
   addBtn.onclick = ()=>{
     const wrap = document.getElementById('rm-itens');
@@ -2749,7 +2776,17 @@ function openModalRM(numero){
       const mats = fd.getAll('item-material'); const qtds = fd.getAll('item-qtd'); const pcs = fd.getAll('item-pedido');
       const itens = mats.map((m,i)=>({material:m, qtd:Number(qtds[i])||0, atendido: rm? (rm.itens[i]?.atendido||0):0, pedido: (pcs[i]||'').trim()||null})).filter(i=>i.material && i.qtd>0);
       if(!itens.length){ toast("Adicione ao menos um item válido.","error"); return; }
-      const numero = rm ? rm.numero : `RM-${obra}-${String(Math.floor(1000+Math.random()*9000))}`;
+      let numero;
+      if(rm){
+        numero = rm.numero;
+      } else {
+        const raw = (fd.get('numero_rm')||"").trim();
+        numero = raw ? (/^\d+$/.test(raw) ? `RM-${obra}-${raw.padStart(4,"0")}` : raw.toUpperCase()) : `RM-${obra}-${String(Math.floor(1000+Math.random()*9000))}`;
+        if(STATE.requisicoes.some(r=>r.numero===numero)){
+          toast(`Já existe uma RM com o número ${numero}. Abra ela pra editar, ou use outro número.`, "error");
+          return;
+        }
+      }
       const data = { numero, obra, tipo, abertura: fd.get('abertura')||todayISO(), previsao: fd.get('previsao'), solicitante: fd.get('solicitante'), responsavel: fd.get('responsavel')||"—", aplicacao: fd.get('aplicacao'), status: rm? rm.status : "aberta", itens, pedido: rm? rm.pedido : null };
       const ok = await dbSet("requisicoes", numero, data);
       if(ok){
