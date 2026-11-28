@@ -6,26 +6,31 @@ on:
     - cron: "0 9 * * *"
   workflow_dispatch: {}  # também permite rodar manualmente, pelo botão "Run workflow" no GitHub
 
-permissions:
-  contents: write  # precisa poder salvar o arquivo de volta no repositório
-
 jobs:
   backup:
     runs-on: ubuntu-latest
     steps:
-      - name: Baixar o repositório
+      - name: Baixar este repositório (só para pegar o script de backup)
         uses: actions/checkout@v4
 
-      - name: Rodar o backup
+      - name: Clonar o repositório PRIVADO de backup
+        env:
+          BACKUP_REPO_TOKEN: ${{ secrets.BACKUP_REPO_TOKEN }}
+        run: |
+          git clone "https://x-access-token:${BACKUP_REPO_TOKEN}@github.com/Almoxarifado-Guandu/almox-guandu-backups.git" backup-repo
+
+      - name: Rodar o backup (salva dentro do repositório privado clonado)
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          PASTA_DESTINO: backup-repo/backups
         run: node scripts/backup.mjs
 
       - name: Apagar backups com mais de 90 dias (evita o repositório crescer para sempre)
-        run: find backups -name "backup_*.json" -mtime +90 -delete
+        run: find backup-repo/backups -name "backup_*.json" -mtime +90 -delete
 
-      - name: Salvar o backup no repositório
+      - name: Salvar e enviar o backup para o repositório privado
+        working-directory: backup-repo
         run: |
           git config user.name "Backup Robô"
           git config user.email "backup-robo@users.noreply.github.com"

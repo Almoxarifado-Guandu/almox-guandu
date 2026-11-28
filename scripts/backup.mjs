@@ -25,6 +25,10 @@ const PK_POR_TABELA = {
 
 const TAMANHO_PAGINA = 1000; // o PostgREST do Supabase limita cada resposta por padrão; paginamos com o header Range pra não perder linhas.
 
+// Pasta onde o arquivo de backup é salvo. O workflow aponta isso para dentro do
+// repositório PRIVADO de backup (clonado à parte), nunca para o repositório do site.
+const PASTA_DESTINO = process.env.PASTA_DESTINO || "backups";
+
 async function buscarTabela(nome) {
   const pk = PK_POR_TABELA[nome] || "id";
   const linhas = [];
@@ -71,8 +75,8 @@ async function main() {
 
   const fs = await import("node:fs");
   const hoje = new Date().toISOString().slice(0, 10);
-  const nomeArquivo = `backups/backup_${hoje}.json`;
-  fs.mkdirSync("backups", { recursive: true });
+  const nomeArquivo = `${PASTA_DESTINO}/backup_${hoje}.json`;
+  fs.mkdirSync(PASTA_DESTINO, { recursive: true });
   fs.writeFileSync(nomeArquivo, JSON.stringify(backup, null, 2));
   console.log(`Backup salvo em ${nomeArquivo} (${totalLinhas} linhas no total).`);
 }
