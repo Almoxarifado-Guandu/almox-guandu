@@ -2490,6 +2490,7 @@ function exportPDF(title, rows, filename){
    VIEW: CADASTROS
    ============================================================ */
 let cadastroSub = "materiais";
+let cadastroBusca = "";
 function viewCadastros(){
   return `
   <div class="fade-in" style="display:flex;flex-direction:column;gap:14px">
@@ -2500,8 +2501,11 @@ function viewCadastros(){
       </div>
       <button class="btn btn-primary btn-sm" data-action="backup-completo">⬇ Baixar Backup Completo</button>
     </div>
-    <div style="display:flex;gap:6px">
-      ${[["materiais","Materiais"],["obras","Obras"],["fornecedores","Fornecedores"]].map(([id,label])=>`<div class="tab-btn ${cadastroSub===id?'active':''}" data-cad="${id}">${label}</div>`).join("")}
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <div style="display:flex;gap:6px">
+        ${[["materiais","Materiais"],["obras","Obras"],["fornecedores","Fornecedores"]].map(([id,label])=>`<div class="tab-btn ${cadastroSub===id?'active':''}" data-cad="${id}">${label}</div>`).join("")}
+      </div>
+      <input id="cad-busca" type="search" placeholder="🔎 Buscar por código ou nome…" value="${esc(cadastroBusca)}" style="flex:1;min-width:220px;max-width:360px">
     </div>
     <div id="cad-body">${renderCadastroBody()}</div>
   </div>`;
@@ -2511,48 +2515,71 @@ function renderCadastroBody(){
   if(cadastroSub==="obras") return cadastroObrasHTML();
   return cadastroFornecedoresHTML();
 }
+function cadBuscaMatch(texto){
+  const q = (cadastroBusca||"").trim().toLowerCase();
+  if(!q) return true;
+  return (texto||"").toLowerCase().includes(q);
+}
 function cadastroMateriaisHTML(){
+  const lista = STATE.materiais.filter(m=>cadBuscaMatch(`${m.codigo} ${m.nome} ${m.categoria}`));
   return `
   <div class="card" style="padding:0">
     <div style="padding:14px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
-      <h3 style="margin:0;font-size:13px;font-weight:700">Materiais (${STATE.materiais.length})</h3>
+      <h3 style="margin:0;font-size:13px;font-weight:700">Materiais (${lista.length}${lista.length!==STATE.materiais.length?` de ${STATE.materiais.length}`:""})</h3>
       <button class="btn btn-primary btn-sm" data-action="novo-material">+ Novo Material</button>
     </div>
     <div class="scrollx"><table><thead><tr><th>Código</th><th>Nome</th><th>Categoria</th><th>UN</th><th>Crítico</th><th></th></tr></thead>
-    <tbody>${STATE.materiais.map(m=>`<tr><td class="mono">${m.codigo}</td><td>${esc(m.nome)}</td><td>${esc(m.categoria)}</td><td>${m.unidade}</td><td>${m.critico?pill("Sim","warn"):pill("Não","info")}</td>
-      <td style="display:flex;gap:4px"><button class="btn btn-ghost btn-sm" data-edit-material="${m.codigo}">Editar</button><button class="btn btn-danger btn-sm" data-del-material="${m.codigo}">Excluir</button></td></tr>`).join("")}</tbody></table></div>
+    <tbody>${lista.length?lista.map(m=>`<tr><td class="mono">${m.codigo}</td><td>${esc(m.nome)}</td><td>${esc(m.categoria)}</td><td>${m.unidade}</td><td>${m.critico?pill("Sim","warn"):pill("Não","info")}</td>
+      <td style="display:flex;gap:4px"><button class="btn btn-ghost btn-sm" data-edit-material="${m.codigo}">Editar</button><button class="btn btn-danger btn-sm" data-del-material="${m.codigo}">Excluir</button></td></tr>`).join(""):`<tr><td colspan="6" style="text-align:center;color:var(--text-faint);padding:20px">Nenhum material encontrado para "${esc(cadastroBusca)}".</td></tr>`}</tbody></table></div>
   </div>`;
 }
 function cadastroObrasHTML(){
+  const lista = STATE.obras.filter(o=>cadBuscaMatch(`${o.codigo} ${o.nome}`));
   return `
   <div class="card" style="padding:0">
     <div style="padding:14px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
-      <h3 style="margin:0;font-size:13px;font-weight:700">Obras (${STATE.obras.length})</h3>
+      <h3 style="margin:0;font-size:13px;font-weight:700">Obras (${lista.length}${lista.length!==STATE.obras.length?` de ${STATE.obras.length}`:""})</h3>
       <button class="btn btn-primary btn-sm" data-action="nova-obra">+ Nova Obra</button>
     </div>
     <div class="scrollx"><table><thead><tr><th>Código</th><th>Nome</th><th>Status</th><th></th></tr></thead>
-    <tbody>${STATE.obras.map(o=>`<tr><td class="mono">${o.codigo}</td><td>${esc(o.nome)}</td><td>${o.ativa!==false?pill("Ativa","good"):pill("Inativa","bad")}</td>
-      <td style="display:flex;gap:4px"><button class="btn btn-ghost btn-sm" data-edit-obra="${o.codigo}">Editar</button><button class="btn btn-danger btn-sm" data-del-obra="${o.codigo}">Excluir</button></td></tr>`).join("")}</tbody></table></div>
+    <tbody>${lista.length?lista.map(o=>`<tr><td class="mono">${o.codigo}</td><td>${esc(o.nome)}</td><td>${o.ativa!==false?pill("Ativa","good"):pill("Inativa","bad")}</td>
+      <td style="display:flex;gap:4px"><button class="btn btn-ghost btn-sm" data-edit-obra="${o.codigo}">Editar</button><button class="btn btn-danger btn-sm" data-del-obra="${o.codigo}">Excluir</button></td></tr>`).join(""):`<tr><td colspan="4" style="text-align:center;color:var(--text-faint);padding:20px">Nenhuma obra encontrada para "${esc(cadastroBusca)}".</td></tr>`}</tbody></table></div>
   </div>`;
 }
 function cadastroFornecedoresHTML(){
+  const lista = STATE.fornecedores.filter(f=>cadBuscaMatch(`${f.codigo} ${f.nome} ${f.cidade}`));
   return `
   <div class="card" style="padding:0">
     <div style="padding:14px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
-      <h3 style="margin:0;font-size:13px;font-weight:700">Fornecedores (${STATE.fornecedores.length})</h3>
+      <h3 style="margin:0;font-size:13px;font-weight:700">Fornecedores (${lista.length}${lista.length!==STATE.fornecedores.length?` de ${STATE.fornecedores.length}`:""})</h3>
       <button class="btn btn-primary btn-sm" data-action="novo-fornecedor">+ Novo Fornecedor</button>
     </div>
     <div class="scrollx"><table><thead><tr><th>Código</th><th>Nome</th><th>Cidade</th><th>UF</th><th></th></tr></thead>
-    <tbody>${STATE.fornecedores.map(f=>`<tr><td class="mono">${f.codigo}</td><td>${esc(f.nome)}</td><td>${esc(f.cidade)}</td><td>${f.uf}</td>
-      <td style="display:flex;gap:4px"><button class="btn btn-ghost btn-sm" data-edit-fornecedor="${f.codigo}">Editar</button><button class="btn btn-danger btn-sm" data-del-fornecedor="${f.codigo}">Excluir</button></td></tr>`).join("")}</tbody></table></div>
+    <tbody>${lista.length?lista.map(f=>`<tr><td class="mono">${f.codigo}</td><td>${esc(f.nome)}</td><td>${esc(f.cidade)}</td><td>${f.uf}</td>
+      <td style="display:flex;gap:4px"><button class="btn btn-ghost btn-sm" data-edit-fornecedor="${f.codigo}">Editar</button><button class="btn btn-danger btn-sm" data-del-fornecedor="${f.codigo}">Excluir</button></td></tr>`).join(""):`<tr><td colspan="5" style="text-align:center;color:var(--text-faint);padding:20px">Nenhum fornecedor encontrado para "${esc(cadastroBusca)}".</td></tr>`}</tbody></table></div>
   </div>`;
 }
 function wireCadastros(){
   const bb=document.querySelector('[data-action="backup-completo"]'); if(bb) bb.onclick=exportBackupCompleto;
-  document.querySelectorAll('[data-cad]').forEach(el=>el.onclick=()=>{ cadastroSub=el.dataset.cad; render(); });
+  document.querySelectorAll('[data-cad]').forEach(el=>el.onclick=()=>{ cadastroSub=el.dataset.cad; cadastroBusca=""; render(); });
   const bm=document.querySelector('[data-action="novo-material"]'); if(bm) bm.onclick=()=>openModalMaterial();
   const bo=document.querySelector('[data-action="nova-obra"]'); if(bo) bo.onclick=()=>openModalObra();
   const bf=document.querySelector('[data-action="novo-fornecedor"]'); if(bf) bf.onclick=()=>openModalFornecedor();
+  const buscaInput = document.getElementById('cad-busca');
+  if(buscaInput){
+    buscaInput.oninput = ()=>{
+      cadastroBusca = buscaInput.value;
+      const body = document.getElementById('cad-body');
+      body.innerHTML = renderCadastroBody();
+      wireCadastroBody();
+      const bm2=document.querySelector('[data-action="novo-material"]'); if(bm2) bm2.onclick=()=>openModalMaterial();
+      const bo2=document.querySelector('[data-action="nova-obra"]'); if(bo2) bo2.onclick=()=>openModalObra();
+      const bf2=document.querySelector('[data-action="novo-fornecedor"]'); if(bf2) bf2.onclick=()=>openModalFornecedor();
+    };
+  }
+  wireCadastroBody();
+}
+function wireCadastroBody(){
   document.querySelectorAll('[data-edit-material]').forEach(el=>el.onclick=()=>openModalMaterial(el.dataset.editMaterial));
   document.querySelectorAll('[data-edit-obra]').forEach(el=>el.onclick=()=>openModalObra(el.dataset.editObra));
   document.querySelectorAll('[data-edit-fornecedor]').forEach(el=>el.onclick=()=>openModalFornecedor(el.dataset.editFornecedor));
