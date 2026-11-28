@@ -1545,15 +1545,84 @@ function wireRetiradaKiosk(){
 /* ============================================================
    VIEW: ESTOQUE (operacional)
    ============================================================ */
+/* ---------- Filtro / busca / ordenação da tela de Estoque ----------
+   Os filtros ficam guardados em ESTQ (e não dentro da tela), para não se perderem
+   quando o sistema redesenha a página por causa de uma atualização em tempo real. */
+const ESTQ = { texto:"", situacao:"", categoria:"", critico:"", ordem:"", dir:1, digitou:0 };
+const ESTQ_SITU = { zero:SITUACAO_ESTOQUE.ZERO, baixo:SITUACAO_ESTOQUE.BAIXO, ok:SITUACAO_ESTOQUE.OK };
+function estqNorm(t){ return String(t===undefined||t===null?"":t).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase(); }
+function estoqueRowsTodas(){
+  const mm = new Map(STATE.materiais.map(m=>[m.codigo,m]));
+  const mat = c=> mm.get(c) || {codigo:c, nome:c, categoria:"—", unidade:"", critico:false};
+  return estoqueVisivel().map(e=>{
+    const m = mat(e.material);
+    return {
+      _raw:e, "Obra":e.obra, "Material":e.material, "Nome":m.nome, "Categoria":m.categoria,
+      "Crítico": m.critico?"Sim":"Não",
+      "Saldo Atual":e.saldoAtual||0, "Reservado":e.reservado||0, "Disponível": calcDisponivel(e),
+      "Mínimo":e.minimo||0, "Endereço":e.endereco||"—",
+      "Situação": calcSituacaoEstoque(calcDisponivel(e), e.minimo),
+      "Ação": e.id,
+    };
+  });
+}
+function estoqueFiltrar(rows){
+  const termos = estqNorm(ESTQ.texto).trim().split(/\s+/).filter(Boolean);
+  let out = rows.filter(r=>{
+    if(ESTQ.situacao && r["Situação"]!==ESTQ_SITU[ESTQ.situacao]) return false;
+    if(ESTQ.categoria && r["Categoria"]!==ESTQ.categoria) return false;
+    if(ESTQ.critico==="sim" && r["Crítico"]!=="Sim") return false;
+    if(ESTQ.critico==="nao" && r["Crítico"]!=="Não") return false;
+    if(termos.length){
+      const alvo = estqNorm([r["Obra"],r["Material"],r["Nome"],r["Categoria"],r["Endereço"]].join(" "));
+      if(!termos.every(t=>alvo.indexOf(t)>-1)) return false;
+    }
+    return true;
+  });
+  if(ESTQ.ordem){
+    const k = ESTQ.ordem, d = ESTQ.dir;
+    const numericas = ["Saldo Atual","Reservado","Disponível","Mínimo"];
+    const rank = {[SITUACAO_ESTOQUE.ZERO]:0,[SITUACAO_ESTOQUE.BAIXO]:1,[SITUACAO_ESTOQUE.OK]:2};
+    out = out.slice().sort((x,y)=>{
+      let c;
+      if(numericas.includes(k)) c = (Number(x[k])||0)-(Number(y[k])||0);
+      else if(k==="Situação") c = (rank[x[k]]!==undefined?rank[x[k]]:9)-(rank[y[k]]!==undefined?rank[y[k]]:9);
+      else c = String(x[k]).localeCompare(String(y[k]),'pt',{numeric:true,sensitivity:'base'});
+      return c*d;
+    });
+  }
+  return out;
+}
+function estoqueTabelaHTML(rows){
+  return tableHTML(rows, {"Situação": situacaoCellRenderer, "Ação": id=>`<button type="button" class="btn btn-ghost btn-sm" data-edit-estoque="${esc(id)}">✎ Mínimo/Segurança</button>`}, true);
+}
+function estoqueContadorTexto(qtd, total){
+  const filtrando = ESTQ.texto.trim() || ESTQ.situacao || ESTQ.categoria || ESTQ.critico;
+  return filtrando ? `Mostrando ${fmtNum(qtd)} de ${fmtNum(total)} posições` : `${fmtNum(total)} posições`;
+}
+function estoqueAtualizarLista(){
+  const box = document.getElementById("estq-tabela"); if(!box) return;
+  const todas = estoqueRowsTodas();
+  const rows = estoqueFiltrar(todas);
+  box.innerHTML = estoqueTabelaHTML(rows);
+  const c = document.getElementById("estq-contador"); if(c) c.textContent = estoqueContadorTexto(rows.length, todas.length);
+  wireEstoqueLista();
+}
+function wireEstoqueLista(){
+  document.querySelectorAll('[data-edit-estoque]').forEach(el=>el.onclick=()=>openModalEditarEstoque(el.dataset.editEstoque));
+  document.querySelectorAll('#estq-tabela th[data-col]').forEach(th=>{
+    const col = th.dataset.col; if(col==="Ação") return;
+    th.style.cursor = "pointer"; th.title = "Clique para ordenar";
+    if(ESTQ.ordem===col) th.textContent = col + (ESTQ.dir===1 ? " ▲" : " ▼");
+    th.onclick = ()=>{ if(ESTQ.ordem===col){ ESTQ.dir = -ESTQ.dir; } else { ESTQ.ordem = col; ESTQ.dir = 1; } estoqueAtualizarLista(); };
+  });
+}
 function viewEstoqueOperacional(){
-  const rows = estoqueVisivel().map(e=>({
-    _raw:e, "Obra":e.obra, "Material":e.material, "Nome":materialByCode(e.material).nome, "Categoria":materialByCode(e.material).categoria,
-    "Crítico": materialByCode(e.material).critico?"Sim":"Não",
-    "Saldo Atual":e.saldoAtual||0, "Reservado":e.reservado||0, "Disponível": calcDisponivel(e),
-    "Mínimo":e.minimo||0, "Endereço":e.endereco||"—",
-    "Situação": calcSituacaoEstoque(calcDisponivel(e), e.minimo),
-    "Ação": e.id,
-  }));
+  const todas = estoqueRowsTodas();
+  const rows = estoqueFiltrar(todas);
+  const categorias = Array.from(new Set(todas.map(r=>r["Categoria"]).filter(c=>c && c!=="—"))).sort((x,y)=>x.localeCompare(y,'pt'));
+  const opt = (v,t,atual)=>`<option value="${esc(v)}" ${atual===v?'selected':''}>${esc(t)}</option>`;
+  const kpi = (chave,label,valor,cor)=>`<div data-estq-kpi="${chave}" style="display:contents;cursor:pointer" title="Clique para filtrar a lista">${kpiTile(label,valor,cor)}</div>`;
   return `
   <div class="fade-in" style="display:flex;flex-direction:column;gap:14px">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
@@ -1564,13 +1633,25 @@ function viewEstoqueOperacional(){
       </div>
     </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px">
-      ${kpiTile("Posições", rows.length, "info")}
-      ${kpiTile("Saldo Total", fmtNum(sum(rows,r=>r["Saldo Atual"])), "info")}
-      ${kpiTile("Abaixo do Mínimo", rows.filter(r=>r["Situação"]===SITUACAO_ESTOQUE.BAIXO).length, "warn")}
-      ${kpiTile("Sem Estoque", rows.filter(r=>r["Situação"]===SITUACAO_ESTOQUE.ZERO).length, "bad")}
+      ${kpi("todas","Posições", todas.length, "info")}
+      ${kpiTile("Saldo Total", fmtNum(sum(todas,r=>r["Saldo Atual"])), "info")}
+      ${kpi("baixo","Abaixo do Mínimo", todas.filter(r=>r["Situação"]===SITUACAO_ESTOQUE.BAIXO).length, "warn")}
+      ${kpi("zero","Sem Estoque", todas.filter(r=>r["Situação"]===SITUACAO_ESTOQUE.ZERO).length, "bad")}
+    </div>
+    <div class="card" style="padding:12px 14px;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+      <div style="flex:3;min-width:220px"><label class="field-label">Buscar material</label>
+        <input type="search" id="estq-busca" placeholder="🔎 Nome, código ou endereço…" value="${esc(ESTQ.texto)}" autocomplete="off"></div>
+      <div style="flex:1;min-width:150px"><label class="field-label">Situação</label>
+        <select id="estq-situacao">${opt("","Todas",ESTQ.situacao)}${opt("zero","Sem estoque",ESTQ.situacao)}${opt("baixo","Abaixo do mínimo",ESTQ.situacao)}${opt("ok","De acordo",ESTQ.situacao)}</select></div>
+      <div style="flex:1;min-width:150px"><label class="field-label">Categoria</label>
+        <select id="estq-categoria">${opt("","Todas",ESTQ.categoria)}${categorias.map(c=>opt(c,c,ESTQ.categoria)).join("")}</select></div>
+      <div style="flex:1;min-width:120px"><label class="field-label">Crítico</label>
+        <select id="estq-critico">${opt("","Todos",ESTQ.critico)}${opt("sim","Sim",ESTQ.critico)}${opt("nao","Não",ESTQ.critico)}</select></div>
+      <button type="button" class="btn btn-ghost btn-sm" id="estq-limpar">Limpar filtros</button>
+      <div id="estq-contador" style="font-size:12px;color:var(--text-dim);flex-basis:100%">${estoqueContadorTexto(rows.length, todas.length)}</div>
     </div>
     <div class="card" style="padding:0;overflow:hidden">
-      <div class="scrollx">${tableHTML(rows, {"Situação": situacaoCellRenderer, "Ação": id=>`<button type="button" class="btn btn-ghost btn-sm" data-edit-estoque="${esc(id)}">✎ Mínimo/Segurança</button>`}, true)}</div>
+      <div class="scrollx" id="estq-tabela">${estoqueTabelaHTML(rows)}</div>
     </div>
     ${lotesAlertaHTML()}
   </div>`;
@@ -1600,7 +1681,28 @@ function wireEstoqueOperacional(){
   wireTableSort();
   const b1=document.querySelector('[data-action="nova-mov"]'); if(b1) b1.onclick=()=>openModalMovimentacao();
   const b2=document.querySelector('[data-action="novo-ajuste"]'); if(b2) b2.onclick=()=>openModalAjuste();
-  document.querySelectorAll('[data-edit-estoque]').forEach(el=>el.onclick=()=>openModalEditarEstoque(el.dataset.editEstoque));
+  wireEstoqueLista();
+  const busca = document.getElementById("estq-busca");
+  if(busca){
+    const atualizar = debounce(()=>estoqueAtualizarLista(), 120);
+    busca.addEventListener("input", ()=>{ ESTQ.texto = busca.value; ESTQ.digitou = Date.now(); atualizar(); });
+    busca.addEventListener("keydown", e=>{ if(e.key==="Escape"){ busca.value=""; ESTQ.texto=""; estoqueAtualizarLista(); } });
+    // Se o sistema redesenhou a tela enquanto a pessoa digitava, devolve o cursor para a busca
+    if(Date.now()-ESTQ.digitou < 2500 && (!document.activeElement || document.activeElement===document.body)){
+      busca.focus(); const n = busca.value.length; try{ busca.setSelectionRange(n,n); }catch(e){}
+    }
+  }
+  [["estq-situacao","situacao"],["estq-categoria","categoria"],["estq-critico","critico"]].forEach(([id,chave])=>{
+    const el = document.getElementById(id); if(el) el.onchange = ()=>{ ESTQ[chave] = el.value; estoqueAtualizarLista(); };
+  });
+  const lim = document.getElementById("estq-limpar");
+  if(lim) lim.onclick = ()=>{ ESTQ.texto=""; ESTQ.situacao=""; ESTQ.categoria=""; ESTQ.critico=""; render(); };
+  document.querySelectorAll('[data-estq-kpi]').forEach(el=>el.onclick=()=>{
+    const k = el.dataset.estqKpi;
+    ESTQ.situacao = (k==="todas" || ESTQ.situacao===k) ? "" : k;
+    const sel = document.getElementById("estq-situacao"); if(sel) sel.value = ESTQ.situacao;
+    estoqueAtualizarLista();
+  });
 }
 
 /* ============================================================
