@@ -1901,6 +1901,22 @@ function programacaoMaterialOptionsHTML(rm, existing){
   if(!itens.length) return `<option value="">Nenhum item pendente nesta RM</option>`;
   return itens.map(i=>`<option value="${i.material}" ${existing&&existing.material===i.material?'selected':''}>${i.material} — ${esc(materialByCode(i.material).nome)} (faltam ${fmtNum(i.qtd-(i.atendido||0))})</option>`).join("");
 }
+function progItemRowHTML(i){
+  return `<div style="display:flex;gap:6px;margin-bottom:6px" data-prog-item-row>
+    <select name="prog-item-material" style="flex:2" required data-matbusca>
+      <option value="">Selecione…</option>
+      ${STATE.materiais.map(m=>`<option value="${m.codigo}" ${i.material===m.codigo?'selected':''}>${m.codigo} — ${esc(m.nome)}</option>`).join("")}
+    </select>
+    <input name="prog-item-qtd" type="number" min="0.01" step="0.01" placeholder="Qtd" value="${i.qtd||''}" required style="flex:1">
+    <button type="button" class="btn btn-danger btn-sm" data-prog-remove-item>✕</button>
+  </div>`;
+}
+function wireProgItemRemovers(){
+  document.querySelectorAll('[data-prog-remove-item]').forEach(el=>el.onclick=()=>{
+    const rows = document.querySelectorAll('[data-prog-item-row]');
+    if(rows.length>1) el.closest('[data-prog-item-row]').remove();
+  });
+}
 function openModalProgramacao(existing){
   const pendingRMs = STATE.requisicoes.filter(r=>!["atendida","cancelada"].includes(r.status));
   const rmInicial = existing&&existing.rm ? STATE.requisicoes.find(r=>r.numero===existing.rm) : null;
@@ -1914,10 +1930,18 @@ function openModalProgramacao(existing){
         <datalist id="prog-rm-datalist">${pendingRMs.map(r=>`<option value="${r.numero}">${esc(r.aplicacao||'')} (${r.obra})</option>`).join("")}</datalist>
         <div id="prog-rm-status" style="font-size:11px;color:var(--text-faint);margin-top:3px">Digite só o número do controle em papel (ex: 6861 — vira RM-&lt;obra&gt;-6861) ou o código completo de uma RM já aberta. Se o número ainda não existir no sistema, a RM é criada automaticamente como retirada de estoque.</div>
       </div>
+      ${existing? `
       <div style="grid-column:span 2"><label class="field-label">Material</label>
         <select name="material" id="prog-material-select" required data-matbusca><option value="">Selecione…</option>${programacaoMaterialOptionsHTML(rmInicial, existing)}</select>
       </div>
-      <div><label class="field-label">Quantidade prevista</label><input type="number" min="0.01" step="0.01" name="quantidadePrevista" id="prog-qtd-input" value="${existing?existing.quantidadePrevista:''}" required></div>
+      <div><label class="field-label">Quantidade prevista</label><input type="number" min="0.01" step="0.01" name="quantidadePrevista" id="prog-qtd-input" value="${existing.quantidadePrevista}" required></div>
+      ` : `
+      <div style="grid-column:span 2">
+        <label class="field-label">Materiais — pode adicionar vários, como na folha de papel</label>
+        <div id="prog-itens">${progItemRowHTML({material:"",qtd:""})}</div>
+        <button type="button" class="btn btn-ghost btn-sm" id="prog-add-item" style="margin-top:6px">+ Adicionar material</button>
+      </div>
+      `}
       <div><label class="field-label">Responsável / Equipe</label><input name="responsavel" value="${existing?esc(existing.responsavel||''):''}" placeholder="Ex: Equipe Munck" list="equipe-lista-prog">${nomesDatalistHTML('equipe-lista-prog', EQUIPE_MOVIMENTACAO)}</div>
       <div style="grid-column:span 2"><label class="field-label">Observação (opcional)</label><input name="observacao" value="${existing?esc(existing.observacao||''):''}" placeholder="Ex: Carregar antes das 10h"></div>
       ${existing? `<div style="grid-column:span 2"><label style="display:flex;align-items:center;gap:6px;font-size:12.5px"><input type="checkbox" name="concluido" ${existing.concluido?'checked':''} style="width:auto"> Marcar como concluída</label></div>` : ""}
@@ -1927,8 +1951,16 @@ function openModalProgramacao(existing){
   wireModalClose();
   const rmInput = document.getElementById('prog-rm-input');
   const obraSelect = document.getElementById('prog-obra-select');
-  const matSelect = document.getElementById('prog-material-select');
-  const qtdInput = document.getElementById('prog-qtd-input');
+  const matSelect = existing? document.getElementById('prog-material-select') : null;
+  const qtdInput = existing? document.getElementById('prog-qtd-input') : null;
+  if(!existing){
+    const addItemBtn = document.getElementById('prog-add-item');
+    addItemBtn.onclick = ()=>{
+      document.getElementById('prog-itens').insertAdjacentHTML('beforeend', progItemRowHTML({material:"",qtd:""}));
+      wireProgItemRemovers();
+    };
+    wireProgItemRemovers();
+  }
   function normalizaRm(raw, obra){
     const v = (raw||"").trim();
     if(!v) return "";
@@ -1940,13 +1972,28 @@ function openModalProgramacao(existing){
   function aplicarRm(rm, code){
     if(rm){ obraSelect.value = rm.obra; obraSelect.disabled = true; }
     else { obraSelect.disabled = false; }
-    matSelect.innerHTML = `<option value="">Selecione…</option>${programacaoMaterialOptionsHTML(rm, null)}`;
-    if(rm){
-      const primeiroPendente = (rm.itens||[]).find(i=>(i.atendido||0) < i.qtd);
-      if(primeiroPendente){
-        matSelect.value = primeiroPendente.material;
-        qtdInput.value = primeiroPendente.qtd - (primeiroPendente.atendido||0);
+    if(existing){
+      matSelect.innerHTML = `<option value="">Selecione…</option>${programacaoMaterialOptionsHTML(rm, null)}`;
+      if(rm){
+        const primeiroPendente = (rm.itens||[]).find(i=>(i.atendido||0) < i.qtd);
+        if(primeiroPendente){
+          matSelect.value = primeiroPendente.material;
+          qtdInput.value = primeiroPendente.qtd - (primeiroPendente.atendido||0);
+        }
       }
+    } else {
+      const wrap = document.getElementById('prog-itens');
+      if(rm){
+        const pendentes = (rm.itens||[]).filter(i=>(i.atendido||0) < i.qtd);
+        wrap.innerHTML = (pendentes.length? pendentes : [{material:"",qtd:""}])
+          .map(i=>progItemRowHTML({material:i.material, qtd: i.qtd!==undefined? (i.qtd-(i.atendido||0)) : ""}))
+          .join("");
+      } else {
+        wrap.innerHTML = progItemRowHTML({material:"",qtd:""});
+      }
+      wireProgItemRemovers();
+    }
+    if(rm){
       rmStatus.innerHTML = `✓ RM encontrada — ${esc(rm.aplicacao||'sem aplicação registrada')} (obra ${esc(rm.obra)})`;
       rmStatus.style.color = "var(--good, #1a7f37)";
     } else if(code){
@@ -1975,8 +2022,14 @@ function openModalProgramacao(existing){
     try{
       const fd = new FormData(e.target);
       const obraVal = fd.get('obra');
-      const materialVal = fd.get('material');
-      const qtdVal = Number(fd.get('quantidadePrevista'))||0;
+      let itensNovos;
+      if(existing){
+        itensNovos = [{material: fd.get('material'), qtd: Number(fd.get('quantidadePrevista'))||0}];
+      } else {
+        const mats = fd.getAll('prog-item-material'); const qtds = fd.getAll('prog-item-qtd');
+        itensNovos = mats.map((m,i)=>({material:m, qtd:Number(qtds[i])||0})).filter(it=>it.material && it.qtd>0);
+        if(!itensNovos.length){ toast("Adicione ao menos um material válido.","error"); return; }
+      }
       let rmFinal = null;
       const code = normalizaRm(fd.get('rm'), obraVal);
       if(code){
@@ -1986,21 +2039,34 @@ function openModalProgramacao(existing){
             numero: code, obra: obraVal, tipo: "retirada_estoque", abertura: todayISO(),
             previsao: fd.get('data'), solicitante: fd.get('responsavel')||"—", responsavel: fd.get('responsavel')||"—",
             aplicacao: fd.get('observacao')||"", status: "aberta",
-            itens: [{material: materialVal, qtd: qtdVal, atendido:0}], pedido: null,
+            itens: itensNovos.map(it=>({...it, atendido:0})), pedido: null,
           });
           if(!criarOk) return;
         }
         rmFinal = code;
       }
-      const id = existing? existing._id : uid("prg");
-      const ok = await dbSet("programacao", id, {
-        obra: obraVal, data: fd.get('data'), material: materialVal,
-        quantidadePrevista: qtdVal,
-        responsavel: fd.get('responsavel')||"", observacao: fd.get('observacao')||"",
-        rm: rmFinal,
-        concluido: existing? fd.get('concluido')==="on" : false,
-      });
-      if(ok){ toast(existing?"Atividade atualizada.":"Atividade programada criada.","success"); closeModal(); }
+      if(existing){
+        const ok = await dbSet("programacao", existing._id, {
+          obra: obraVal, data: fd.get('data'), material: itensNovos[0].material,
+          quantidadePrevista: itensNovos[0].qtd,
+          responsavel: fd.get('responsavel')||"", observacao: fd.get('observacao')||"",
+          rm: rmFinal,
+          concluido: fd.get('concluido')==="on",
+        });
+        if(ok){ toast("Atividade atualizada.","success"); closeModal(); }
+      } else {
+        let todasOk = true;
+        for(const item of itensNovos){
+          const ok = await dbSet("programacao", uid("prg"), {
+            obra: obraVal, data: fd.get('data'), material: item.material,
+            quantidadePrevista: item.qtd,
+            responsavel: fd.get('responsavel')||"", observacao: fd.get('observacao')||"",
+            rm: rmFinal, concluido: false,
+          });
+          if(!ok) todasOk = false;
+        }
+        if(todasOk){ toast(itensNovos.length>1? `${itensNovos.length} atividades programadas criadas.` : "Atividade programada criada.", "success"); closeModal(); }
+      }
     } catch(e2){
       console.error("falha ao criar atividade programada", e2);
       toast("Não foi possível criar a atividade: "+(e2&&e2.message||e2),"error");
@@ -2592,7 +2658,10 @@ function openModalRM(numero){
       ${rm? `<div style="grid-column:span 2"><label class="field-label">Status</label>
         <div style="display:flex;gap:6px;flex-wrap:wrap">${rmStatusCfg(rm.status).next.map(s=>`<button type="button" class="btn btn-ghost btn-sm" data-change-status="${s}">→ ${rmStatusCfg(s).label}</button>`).join("") || `<span style="font-size:12px;color:var(--text-faint)">Status final.</span>`}</div>
       </div>`:""}
-      <div style="grid-column:span 2;display:flex;justify-content:flex-end;gap:8px;margin-top:6px"><button type="button" class="btn btn-ghost" data-close-modal>Cancelar</button><button type="submit" class="btn btn-primary">${rm?'Salvar Alterações':'Criar Requisição'}</button></div>
+      <div style="grid-column:span 2;display:flex;justify-content:space-between;gap:8px;margin-top:6px">
+        ${rm? `<button type="button" class="btn btn-danger btn-sm" id="del-rm">🗑 Excluir RM</button>` : `<span></span>`}
+        <div style="display:flex;gap:8px"><button type="button" class="btn btn-ghost" data-close-modal>Cancelar</button><button type="submit" class="btn btn-primary">${rm?'Salvar Alterações':'Criar Requisição'}</button></div>
+      </div>
     </form>
   `);
   wireModalClose();
@@ -2606,6 +2675,16 @@ function openModalRM(numero){
   wireItemRemovers();
   if(rm){
     document.querySelectorAll('[data-change-status]').forEach(el=>el.onclick=async()=>{ await mudarStatusRM(rm, el.dataset.changeStatus); closeModal(); });
+    const delBtn = document.getElementById('del-rm');
+    if(delBtn) delBtn.onclick = async()=>{
+      if(!confirm(`Excluir a requisição ${rm.numero}? Isso remove a RM da lista (as movimentações de estoque já feitas a partir dela permanecem no histórico, só perdem o vínculo). Essa ação não pode ser desfeita.`)) return;
+      delBtn.disabled = true;
+      const vinculadas = (STATE.programacao||[]).filter(p=>p.rm===rm.numero);
+      for(const p of vinculadas){ await dbMerge("programacao", p._id, {rm:null}); }
+      const ok = await dbDelete("requisicoes", rm.numero);
+      if(ok){ toast("Requisição excluída.","success"); closeModal(); }
+      else { delBtn.disabled = false; }
+    };
   }
   const fRm = document.getElementById('form-rm');
   fRm.onsubmit = async(e)=>{
