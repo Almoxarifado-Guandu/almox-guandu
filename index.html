@@ -1912,7 +1912,7 @@ function openModalProgramacao(existing){
       <div style="grid-column:span 2"><label class="field-label">Nº da RM / Controle de Saída — opcional</label>
         <input name="rm" id="prog-rm-input" value="${existing?esc(existing.rm||''):''}" placeholder="Ex: 6861 ou RM-1306-6861" list="prog-rm-datalist" autocomplete="off">
         <datalist id="prog-rm-datalist">${pendingRMs.map(r=>`<option value="${r.numero}">${esc(r.aplicacao||'')} (${r.obra})</option>`).join("")}</datalist>
-        <div style="font-size:11px;color:var(--text-faint);margin-top:3px">Digite só o número do controle em papel (ex: 6861 — vira RM-&lt;obra&gt;-6861) ou o código completo de uma RM já aberta. Se o número ainda não existir no sistema, a RM é criada automaticamente como retirada de estoque. Ao vincular, a retirada feita a partir desta atividade atualiza o atendimento dela.</div>
+        <div id="prog-rm-status" style="font-size:11px;color:var(--text-faint);margin-top:3px">Digite só o número do controle em papel (ex: 6861 — vira RM-&lt;obra&gt;-6861) ou o código completo de uma RM já aberta. Se o número ainda não existir no sistema, a RM é criada automaticamente como retirada de estoque.</div>
       </div>
       <div style="grid-column:span 2"><label class="field-label">Material</label>
         <select name="material" id="prog-material-select" required data-matbusca><option value="">Selecione…</option>${programacaoMaterialOptionsHTML(rmInicial, existing)}</select>
@@ -1935,7 +1935,9 @@ function openModalProgramacao(existing){
     if(/^\d+$/.test(v)) return `RM-${obra}-${v.padStart(4,"0")}`;
     return v.toUpperCase();
   }
-  function aplicarRm(rm){
+  const rmStatus = document.getElementById('prog-rm-status');
+  const rmStatusPadrao = rmStatus.innerHTML;
+  function aplicarRm(rm, code){
     if(rm){ obraSelect.value = rm.obra; obraSelect.disabled = true; }
     else { obraSelect.disabled = false; }
     matSelect.innerHTML = `<option value="">Selecione…</option>${programacaoMaterialOptionsHTML(rm, null)}`;
@@ -1945,13 +1947,25 @@ function openModalProgramacao(existing){
         matSelect.value = primeiroPendente.material;
         qtdInput.value = primeiroPendente.qtd - (primeiroPendente.atendido||0);
       }
+      rmStatus.innerHTML = `✓ RM encontrada — ${esc(rm.aplicacao||'sem aplicação registrada')} (obra ${esc(rm.obra)})`;
+      rmStatus.style.color = "var(--good, #1a7f37)";
+    } else if(code){
+      rmStatus.innerHTML = `RM "${esc(code)}" não encontrada — será criada automaticamente como retirada de estoque ao salvar.`;
+      rmStatus.style.color = "var(--warn, #9a6700)";
+    } else {
+      rmStatus.innerHTML = rmStatusPadrao;
+      rmStatus.style.color = "";
     }
   }
-  rmInput.addEventListener('change', ()=>{
+  function checarRm(){
     const code = normalizaRm(rmInput.value, obraSelect.value);
     const rm = code? STATE.requisicoes.find(r=>r.numero===code) || null : null;
-    aplicarRm(rm);
-  });
+    aplicarRm(rm, code);
+  }
+  rmInput.addEventListener('input', checarRm);
+  rmInput.addEventListener('change', checarRm);
+  obraSelect.addEventListener('change', checarRm);
+  if(rmInicial) checarRm();
   const fProg = document.getElementById('form-programacao');
   fProg.onsubmit = async(e)=>{
     e.preventDefault();
