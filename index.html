@@ -709,7 +709,7 @@ async function dbDelete(col,id){
   catch(e){ console.error(e); toast("Não foi possível excluir.","error"); return false; }
 }
 
-async function registrarMovimentacao({obra,material,tipo,quantidade,lote,validade,responsavel,aplicacao,rm,observacao,origemOverride,fotoAssetId}){
+async function registrarMovimentacao({obra,material,tipo,quantidade,lote,validade,responsavel,aplicacao,rm,fornecedor,observacao,origemOverride,fotoAssetId}){
   // Retirada/entrada é a função principal do papel "campo" — não bloquear por CAN_EDIT aqui.
   // Quem pode editar cadastros, requisições, pedidos etc. continua controlado por CAN_EDIT nos respectivos formulários.
   quantidade = Math.abs(Number(quantidade)||0);
@@ -724,7 +724,7 @@ async function registrarMovimentacao({obra,material,tipo,quantidade,lote,validad
   // No Supabase, o banco (trigger fn_aplicar_movimentacao) é quem cria/baixa o lote
   // pelo FIFO/FEFO e ajusta o saldo de estoque automaticamente ao inserir a movimentação.
   const movId = uid("mov");
-  const movData = {obra,material,tipo,quantidade,lote:lote||"", validade: validade||null, data: todayISO(), responsavel: responsavel||"—", aplicacao: aplicacao||"", origem: origemOverride || (rm? "rm" : "manual"), rm: rm||null, observacao: observacao||""};
+  const movData = {obra,material,tipo,quantidade,lote:lote||"", validade: validade||null, data: todayISO(), responsavel: responsavel||"—", aplicacao: aplicacao||"", origem: origemOverride || (rm? "rm" : (fornecedor? "entrega_fornecedor" : "manual")), rm: rm||null, fornecedor: fornecedor||null, observacao: observacao||""};
   const ok1 = await dbSet("movimentacoes", movId, movData);
   if(!ok1) return false;
   toast(`${tipo==="entrada"?"Entrada":"Saída"} registrada: ${quantidade} ${materialByCode(material).unidade} de ${material}.`,"success");
@@ -762,13 +762,15 @@ const REPORT_GROUPS = [
   {id:"automaticos", label:"7. Relatórios Automáticos"},
 ];
 
+function rmTipoLabel(tipo){ return tipo==="retirada_estoque" ? "Retirada de Estoque" : "Solicitação de Compra"; }
+function rmPedidosDoItens(r){ return [...new Set((r.itens||[]).map(i=>i.pedido).filter(Boolean))]; }
 function rmRows(filterFn){
   return requisicoesVisiveis().filter(filterFn||(()=>true)).map(r=>({
     _raw:r,
-    "Nº RM": r.numero, "Obra": r.obra, "Abertura": fmtDateBR(r.abertura), "Previsão": fmtDateBR(r.previsao),
+    "Nº RM": r.numero, "Tipo": rmTipoLabel(r.tipo), "Obra": r.obra, "Abertura": fmtDateBR(r.abertura), "Previsão": fmtDateBR(r.previsao),
     "Solicitante": r.solicitante, "Responsável": r.responsavel, "Aplicação": r.aplicacao,
-    "Itens": (r.itens||[]).map(i=>`${i.material} (${i.atendido||0}/${i.qtd})`).join("; "),
-    "Pedido (PC)": r.pedido||"—", "Status": rmStatusCfg(r.status).label, "Atraso (d)": rmAtrasoDias(r),
+    "Itens": (r.itens||[]).map(i=>`${i.material} (${i.atendido||0}/${i.qtd})${i.pedido?` [PC ${i.pedido}]`:""}`).join("; "),
+    "Pedido (PC)": rmPedidosDoItens(r).join(", ")||r.pedido||"—", "Status": rmStatusCfg(r.status).label, "Atraso (d)": rmAtrasoDias(r),
   }));
 }
 const REPORTS = [
@@ -786,6 +788,8 @@ const REPORTS = [
   {group:"requisicoes", id:"rm_por_solicitante", title:"Requisições por solicitante", rows:(f)=>rmRows(f.rm), groupField:"Solicitante"},
   {group:"requisicoes", id:"rm_por_aplicacao", title:"Requisições por aplicação", rows:(f)=>rmRows(f.rm), groupField:"Aplicação"},
   {group:"requisicoes", id:"rm_historico", title:"Histórico completo de cada RM", rows:(f)=>rmRows(f.rm)},
+  {group:"requisicoes", id:"rm_retiradas_estoque", title:"Retiradas de estoque (RM 4 dígitos)", desc:"Materiais já em estoque, retirados direto para a obra.", rows:(f)=>rmRows(r=>r.tipo==="retirada_estoque"&&f.rm(r))},
+  {group:"requisicoes", id:"rm_solicitacoes_compra", title:"Solicitações de compra (RM 3 dígitos)", desc:"Materiais que precisaram ser comprados de fornecedor.", rows:(f)=>rmRows(r=>r.tipo==="compra"&&f.rm(r))},
 
   {group:"estoque", id:"est_posicao", title:"Posição atual de estoque", rows:(f)=>estoqueVisivel().filter(f.mat).map(e=>({"Obra":e.obra,"Material":e.material,"Nome":materialByCode(e.material).nome,"Categoria":materialByCode(e.material).categoria,"UN":materialByCode(e.material).unidade,"Saldo Atual":e.saldoAtual,"Reservado":e.reservado||0,"Disponível":calcDisponivel(e),"Mínimo":e.minimo||0,"Endereço":e.endereco||"—","Situação": calcSituacaoEstoque(calcDisponivel(e), e.minimo)})) },
   {group:"estoque", id:"est_saldo_individual", title:"Saldo individual por material", rows:(f)=>estoqueVisivel().filter(f.mat).map(e=>({"Material":e.material,"Nome":materialByCode(e.material).nome,"Obra":e.obra,"Saldo":e.saldoAtual,"UN":materialByCode(e.material).unidade}))},
@@ -905,8 +909,8 @@ function desempenhoKPIs(f){
   const leadEntrega = pcs.filter(p=>p.entregaReal).map(p=>daysBetween(p.emissao,p.entregaReal));
   const noPrazo = rms.filter(r=>r.status==="atendida" && rmAtrasoDias(r)===0).length;
   const atrasadas = rms.filter(r=>rmAtrasoDias(r)>0).length;
-  const atendPeloEstoque = rms.filter(r=>r.status==="atendida" && !r.pedido).length;
-  const atendPorCompra = rms.filter(r=>r.status==="atendida" && r.pedido).length;
+  const atendPeloEstoque = rms.filter(r=>r.status==="atendida" && r.tipo==="retirada_estoque").length;
+  const atendPorCompra = rms.filter(r=>r.status==="atendida" && r.tipo==="compra").length;
   const totalAtend = atendPeloEstoque+atendPorCompra;
   const avg = arr=> arr.length? Math.round(sum(arr,x=>x)/arr.length*10)/10 : 0;
   return {
@@ -1717,18 +1721,24 @@ function viewRMOperacional(){
       <button class="btn btn-primary btn-sm" data-action="nova-rm">+ Nova Requisição</button>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <div class="pill" style="background:var(--info-soft);color:var(--info)">Retirada de Estoque: ${rms.filter(r=>r.tipo==='retirada_estoque').length}</div>
+      <div class="pill" style="background:var(--warn-soft);color:var(--warn)">Solicitação de Compra: ${rms.filter(r=>r.tipo==='compra').length}</div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
       ${RM_STATUS.map(s=>`<div class="pill" style="background:var(--${s.color}-soft);color:var(--${s.color})">${s.label}: ${rms.filter(r=>r.status===s.id).length}</div>`).join("")}
     </div>
     <div class="card" style="padding:0">
       <div class="scrollx">
       <table><thead><tr>
-        <th>Nº RM</th><th>Obra</th><th>Abertura</th><th>Previsão</th><th>Solicitante</th><th>Responsável</th><th>Aplicação</th><th>Itens</th><th>Pedido</th><th>Status</th><th>Atraso</th><th></th>
+        <th>Nº RM</th><th>Tipo</th><th>Obra</th><th>Abertura</th><th>Previsão</th><th>Solicitante</th><th>Responsável</th><th>Aplicação</th><th>Itens</th><th>Pedido</th><th>Status</th><th>Atraso</th><th></th>
       </tr></thead><tbody>
       ${rms.map(r=>`<tr>
-        <td class="mono">${r.numero}</td><td>${r.obra}</td><td class="mono">${fmtDateBR(r.abertura)}</td><td class="mono">${fmtDateBR(r.previsao)}</td>
+        <td class="mono">${r.numero}</td>
+        <td>${r.tipo==='retirada_estoque'?pill('Retirada','info'):pill('Compra','warn')}</td>
+        <td>${r.obra}</td><td class="mono">${fmtDateBR(r.abertura)}</td><td class="mono">${fmtDateBR(r.previsao)}</td>
         <td>${esc(r.solicitante)}</td><td>${esc(r.responsavel)}</td><td>${esc(r.aplicacao)}</td>
         <td style="max-width:220px;white-space:normal">${(r.itens||[]).map(i=>`${i.material} (${i.atendido||0}/${i.qtd})`).join(", ")}</td>
-        <td>${r.pedido||"—"}</td>
+        <td>${rmPedidosDoItens(r).join(", ")||r.pedido||"—"}</td>
         <td>${pill(rmStatusCfg(r.status).label, rmStatusCfg(r.status).color)}</td>
         <td>${rmAtrasoDias(r)>0? `<span style="color:var(--bad);font-weight:700">${rmAtrasoDias(r)}d</span>` : "0"}</td>
         <td><button class="btn btn-ghost btn-sm" data-abrir-rm="${r.numero}">Abrir</button></td>
@@ -1787,7 +1797,7 @@ function viewMovimentacoes(){
     ${programacaoAdminHTML()}
     <div class="card" style="padding:0">
       <div class="scrollx">
-      <table><thead><tr><th>Data</th><th>Obra</th><th>Tipo</th><th>Material</th><th>Nome</th><th>Qtd</th><th>Lote</th><th>Lote(s) Consumido(s)</th><th>Aplicação</th><th>Responsável</th><th>Origem</th></tr></thead>
+      <table><thead><tr><th>Data</th><th>Obra</th><th>Tipo</th><th>Material</th><th>Nome</th><th>Qtd</th><th>Lote/NF</th><th>Lote(s) Consumido(s)</th><th>Aplicação</th><th>Fornecedor</th><th>RM</th><th>Responsável</th><th>Origem</th></tr></thead>
       <tbody>${movs.slice(0,300).map(m=>`<tr>
         <td class="mono">${fmtDateBR(m.data)}</td><td>${m.obra}</td>
         <td>${pill(m.tipo==="entrada"?"Entrada":"Saída", m.tipo==="entrada"?"good":"info")}</td>
@@ -1795,6 +1805,8 @@ function viewMovimentacoes(){
         <td class="mono">${fmtNum(m.quantidade)}</td><td>${m.lote||"—"}</td>
         <td style="max-width:220px;white-space:normal">${(m.lotesConsumidos||[]).map(lc=>`${lc.lote} (${fmtNum(lc.qtd)})`).join(", ")||"—"}</td>
         <td>${esc(m.aplicacao||"—")}</td>
+        <td>${m.fornecedor?esc(fornecedorByCode(m.fornecedor).nome):"—"}</td>
+        <td class="mono">${m.rm||"—"}</td>
         <td>${esc(m.responsavel)}</td><td>${esc(m.origem)}</td>
       </tr>`).join("")}</tbody></table>
       </div>
@@ -1939,7 +1951,7 @@ function currentFilterFns(){
       if(fs.material && !(r.itens||[]).some(i=>i.material===fs.material)) return false;
       if(fs.critico!=="todos"){ const hasCrit=(r.itens||[]).some(i=>materialByCode(i.material).critico); if(fs.critico==="sim"&&!hasCrit) return false; if(fs.critico==="nao"&&hasCrit) return false; }
       if(fs.numRM && !r.numero.toLowerCase().includes(fs.numRM.toLowerCase())) return false;
-      if(fs.numPC && !(r.pedido||"").toLowerCase().includes(fs.numPC.toLowerCase())) return false;
+      if(fs.numPC && !rmPedidosDoItens(r).concat(r.pedido||[]).join(" ").toLowerCase().includes(fs.numPC.toLowerCase())) return false;
       if(fs.responsavel && !r.responsavel.toLowerCase().includes(fs.responsavel.toLowerCase())) return false;
       if(fs.solicitante && !r.solicitante.toLowerCase().includes(fs.solicitante.toLowerCase())) return false;
       if(fs.aplicacao && !r.aplicacao.toLowerCase().includes(fs.aplicacao.toLowerCase())) return false;
@@ -2372,10 +2384,13 @@ function openModalMovimentacao(){
       <div><label class="field-label">Obra</label><select name="obra">${obrasAtivas().map(o=>`<option value="${o.codigo}">${o.codigo}</option>`).join("")}</select></div>
       <div style="grid-column:span 2"><label class="field-label">Material</label><select name="material" data-matbusca>${STATE.materiais.map(m=>`<option value="${m.codigo}">${m.codigo} — ${esc(m.nome)}</option>`).join("")}</select></div>
       <div><label class="field-label">Quantidade</label><input type="number" min="0.01" step="0.01" name="quantidade" required></div>
-      <div><label class="field-label">Lote</label><input name="lote" placeholder="Nº do lote"></div>
+      <div><label class="field-label">Lote / NF</label><input name="lote" placeholder="Nº do lote ou da NF"></div>
       <div><label class="field-label">Validade (se entrada)</label><input type="date" name="validade"></div>
       <div><label class="field-label">Responsável</label><input name="responsavel" list="responsaveis-lista-mov">${responsavelDatalistHTML('responsaveis-lista-mov')}</div>
       <div><label class="field-label">Aplicação</label><input name="aplicacao"></div>
+      <div style="grid-column:span 2"><label class="field-label">Fornecedor (se for entrega direta, sem RM)</label><select name="fornecedor"><option value="">— nenhum —</option>${STATE.fornecedores.map(f=>`<option value="${f.codigo}">${esc(f.nome)}</option>`).join("")}</select>
+        <div style="font-size:11px;color:var(--text-faint);margin-top:3px">Use quando o material chega direto do fornecedor pro estoque, sem passar por uma RM (equivalente à "RM 0" do controle em papel).</div>
+      </div>
       <div style="grid-column:span 2"><label class="field-label">RM vinculada (opcional)</label><input name="rm" placeholder="Ex: RM-1306-0445" list="rm-lista-abertas">
         <datalist id="rm-lista-abertas">${STATE.requisicoes.filter(r=>!["atendida","cancelada"].includes(r.status)).map(r=>`<option value="${r.numero}">`).join("")}</datalist>
         <div style="font-size:11px;color:var(--text-faint);margin-top:3px">Se preenchido e o material bater com um item pendente dessa RM, o atendimento dela é atualizado sozinho.</div>
@@ -2473,6 +2488,14 @@ function openModalRM(numero){
     ${modalHeader(rm? `Requisição ${rm.numero}` : "Nova Requisição de Material")}
     <form id="form-rm" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       <input type="hidden" name="numero" value="${rm?rm.numero:''}">
+      <div style="grid-column:span 2">
+        <label class="field-label">Tipo de Requisição</label>
+        <select name="tipo" ${rm?'disabled':''} required>
+          <option value="retirada_estoque" ${rm&&rm.tipo==='retirada_estoque'?'selected':''}>Retirada de Estoque — material já está no almoxarifado</option>
+          <option value="compra" ${!rm||rm.tipo==='compra'?'selected':''}>Solicitação de Compra — precisa comprar de fornecedor</option>
+        </select>
+        ${!rm?`<div style="font-size:11px;color:var(--text-faint);margin-top:3px">Retirada de Estoque já sai do almoxarifado na hora e fecha a RM automaticamente. Solicitação de Compra segue o fluxo de status até a entrega.</div>`:""}
+      </div>
       <div><label class="field-label">Obra</label><select name="obra" ${rm?'disabled':''}>${obrasAtivas().map(o=>`<option value="${o.codigo}" ${rm&&rm.obra===o.codigo?'selected':''}>${o.codigo}</option>`).join("")}</select></div>
       <div><label class="field-label">Previsão de Atendimento</label><input type="date" name="previsao" value="${rm?rm.previsao:''}" required></div>
       <div><label class="field-label">Solicitante</label><input name="solicitante" value="${rm?esc(rm.solicitante):''}" required></div>
@@ -2480,7 +2503,8 @@ function openModalRM(numero){
       <div style="grid-column:span 2"><label class="field-label">Aplicação</label><input name="aplicacao" value="${rm?esc(rm.aplicacao):''}" required></div>
       <div style="grid-column:span 2">
         <label class="field-label">Itens</label>
-        <div id="rm-itens">${itensIniciais.map((i,idx)=>itemRowHTML(i,idx)).join("")}</div>
+        <div style="font-size:11px;color:var(--text-faint);margin-bottom:4px">O campo "Nº PC" é opcional — preencha se esse item específico já tiver um pedido de compra vinculado (permite que a mesma RM tenha itens com fornecedores/PCs diferentes).</div>
+        <div id="rm-itens">${itensIniciais.map((i,idx)=>itemRowHTML(i,idx,{showPedido:true})).join("")}</div>
         <button type="button" class="btn btn-ghost btn-sm" id="add-item" style="margin-top:6px">+ Adicionar item</button>
       </div>
       ${rm? `<div style="grid-column:span 2"><label class="field-label">Status</label>
@@ -2494,7 +2518,7 @@ function openModalRM(numero){
   addBtn.onclick = ()=>{
     const wrap = document.getElementById('rm-itens');
     const idx = wrap.children.length;
-    wrap.insertAdjacentHTML('beforeend', itemRowHTML({material:"",qtd:""}, idx));
+    wrap.insertAdjacentHTML('beforeend', itemRowHTML({material:"",qtd:""}, idx, {showPedido:true}));
     wireItemRemovers();
   };
   wireItemRemovers();
@@ -2510,22 +2534,34 @@ function openModalRM(numero){
     try{
       const fd=new FormData(e.target);
       const obra = fd.get('obra');
-      const mats = fd.getAll('item-material'); const qtds = fd.getAll('item-qtd');
-      const itens = mats.map((m,i)=>({material:m, qtd:Number(qtds[i])||0, atendido: rm? (rm.itens[i]?.atendido||0):0})).filter(i=>i.material && i.qtd>0);
+      const tipo = rm ? rm.tipo : fd.get('tipo');
+      const mats = fd.getAll('item-material'); const qtds = fd.getAll('item-qtd'); const pcs = fd.getAll('item-pedido');
+      const itens = mats.map((m,i)=>({material:m, qtd:Number(qtds[i])||0, atendido: rm? (rm.itens[i]?.atendido||0):0, pedido: (pcs[i]||'').trim()||null})).filter(i=>i.material && i.qtd>0);
       if(!itens.length){ toast("Adicione ao menos um item válido.","error"); return; }
       const numero = rm ? rm.numero : `RM-${obra}-${String(Math.floor(1000+Math.random()*9000))}`;
-      const data = { numero, obra, abertura: rm? rm.abertura : todayISO(), previsao: fd.get('previsao'), solicitante: fd.get('solicitante'), responsavel: fd.get('responsavel')||"—", aplicacao: fd.get('aplicacao'), status: rm? rm.status : "aberta", itens, pedido: rm? rm.pedido : null };
+      const data = { numero, obra, tipo, abertura: rm? rm.abertura : todayISO(), previsao: fd.get('previsao'), solicitante: fd.get('solicitante'), responsavel: fd.get('responsavel')||"—", aplicacao: fd.get('aplicacao'), status: rm? rm.status : "aberta", itens, pedido: rm? rm.pedido : null };
       const ok = await dbSet("requisicoes", numero, data);
-      if(ok){ toast(rm?"Requisição atualizada.":"Requisição criada: "+numero, "success"); closeModal(); }
+      if(ok){
+        // Retirada de Estoque: o material já está no almoxarifado, então a saída e o fechamento
+        // da RM acontecem na hora — igual ao formulário de papel "Controle de Saída de Materiais".
+        if(!rm && tipo==='retirada_estoque'){
+          for(const it of itens){
+            await registrarMovimentacao({obra, material:it.material, tipo:'saida', quantidade:it.qtd, responsavel:data.responsavel, aplicacao:data.aplicacao, rm:numero, observacao:"Retirada de estoque — RM "+numero});
+          }
+          await dbMerge("requisicoes", numero, {status:'atendida', atendidaEm:new Date().toISOString(), itens: itens.map(it=>({...it, atendido:it.qtd}))});
+        }
+        toast(rm?"Requisição atualizada.":"Requisição criada: "+numero, "success"); closeModal();
+      }
     } finally {
       fRm.dataset.enviando = ""; if(__btn) __btn.disabled = false;
     }
   };
 }
-function itemRowHTML(i,idx){
+function itemRowHTML(i,idx,opts={}){
   return `<div style="display:flex;gap:6px;margin-bottom:6px" data-item-row>
     <select name="item-material" style="flex:2" data-matbusca>${STATE.materiais.map(m=>`<option value="${m.codigo}" ${i.material===m.codigo?'selected':''}>${m.codigo} — ${esc(m.nome)}</option>`).join("")}</select>
     <input name="item-qtd" type="number" min="0.01" step="0.01" placeholder="Qtd" value="${i.qtd||''}" style="flex:1">
+    ${opts.showPedido?`<input name="item-pedido" placeholder="Nº PC (opc.)" value="${esc(i.pedido||'')}" style="flex:1">`:""}
     <button type="button" class="btn btn-danger btn-sm" data-remove-item>✕</button>
   </div>`;
 }
@@ -2564,7 +2600,7 @@ function openModalRMUrgente(){
       const obraSel = fd.get('obra');
       const itensObra = (byObra[obraSel]||itens).map(r=>({material:r.Material||r.material, qtd:r["Reposição Sug."]||r.qtd||10, atendido:0}));
       const numero = `RM-${obraSel}-U${String(Math.floor(100+Math.random()*900))}`;
-      await dbSet("requisicoes", numero, {numero, obra:obraSel, abertura:todayISO(), previsao:fd.get('previsao'), solicitante:fd.get('solicitante'), responsavel:fd.get('responsavel'), aplicacao:fd.get('aplicacao'), status:"aberta", itens:itensObra, pedido:null});
+      await dbSet("requisicoes", numero, {numero, obra:obraSel, tipo:"compra", abertura:todayISO(), previsao:fd.get('previsao'), solicitante:fd.get('solicitante'), responsavel:fd.get('responsavel'), aplicacao:fd.get('aplicacao'), status:"aberta", itens:itensObra, pedido:null});
       toast("RM urgente criada: "+numero, "success"); closeModal();
     } finally {
       fRmU.dataset.enviando = ""; if(__btn) __btn.disabled = false;
