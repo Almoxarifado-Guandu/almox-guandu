@@ -1642,7 +1642,11 @@ function estoqueFiltrar(rows){
   return out;
 }
 function estoqueTabelaHTML(rows){
-  return tableHTML(rows, {"Situação": situacaoCellRenderer, "Ação": id=>`<button type="button" class="btn btn-ghost btn-sm" data-edit-estoque="${esc(id)}">✎ Mínimo/Segurança</button>`}, true);
+  return tableHTML(rows, {
+    "Nome": nome=>`<span style="display:inline-block;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom" title="${esc(nome)}">${esc(nome)}</span>`,
+    "Situação": situacaoCellRenderer,
+    "Ação": id=>`<button type="button" class="btn btn-ghost btn-sm" data-edit-estoque="${esc(id)}">✎ Mínimo/Segurança</button>`
+  }, true);
 }
 function estoqueContadorTexto(qtd, total){
   const filtrando = ESTQ.texto.trim() || ESTQ.situacao || ESTQ.categoria || ESTQ.critico;
