@@ -316,7 +316,6 @@ function fmtDateBR(iso){ if(!iso) return "—"; const [y,m,d]=iso.split("-"); re
 function parseISO(iso){ return iso? new Date(iso+"T00:00:00") : null; }
 function daysBetween(a,b){ if(!a||!b) return null; return Math.round((parseISO(b)-parseISO(a))/86400000); }
 function fmtNum(n,dec=0){ if(n===null||n===undefined||isNaN(n)) return "—"; return Number(n).toLocaleString('pt-BR',{minimumFractionDigits:dec,maximumFractionDigits:dec}); }
-function clamp(n,min,max){ return Math.max(min,Math.min(max,n)); }
 function esc(s){ return String(s===undefined||s===null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function debounce(fn,ms){ let t; return (...a)=>{ clearTimeout(t); t=setTimeout(()=>fn(...a),ms); }; }
 function groupBy(arr,fn){ const m={}; arr.forEach(x=>{ const k=fn(x); (m[k]=m[k]||[]).push(x); }); return m; }
@@ -468,7 +467,6 @@ async function startSubscriptions(){
    DATA HELPERS
    ============================================================ */
 function materialByCode(c){ return STATE.materiais.find(m=>m.codigo===c) || {codigo:c, nome:c, categoria:"—", unidade:"", critico:false}; }
-function obraByCode(c){ return STATE.obras.find(o=>o.codigo===c) || {codigo:c, nome:c}; }
 function fornecedorByCode(c){ return STATE.fornecedores.find(f=>f.codigo===c) || {codigo:c, nome:c}; }
 function estoqueOf(obra,material){ return STATE.estoque.find(e=>e.obra===obra && e.material===material); }
 function locaisOf(obra){
@@ -1277,7 +1275,7 @@ function viewCriticosOperacional(){
         </div>
         <div><label class="field-label">Quantidade Retirada</label><input type="number" min="0.01" step="0.01" name="quantidade" required placeholder="0"></div>
         <div><label class="field-label">Referência (opcional)</label><input name="lote" placeholder="Nº de etiqueta, se houver"></div>
-        <div><label class="field-label">Aplicação</label><input name="aplicacao" placeholder="Ex: Filtro 3 — ETA"></div>
+        <div><label class="field-label">Aplicação</label>${aplicacaoSelectHTML(obrasAtivas()[0].codigo, "")}</div>
         <div><label class="field-label">Responsável pela retirada</label><input name="responsavel" placeholder="Nome do operador" list="responsaveis-lista-rapida">${responsavelDatalistHTML('responsaveis-lista-rapida')}</div>
         <div style="grid-column:1/-1;display:flex;gap:8px;align-items:center">
           <span style="font-size:11px;color:var(--text-dim)">O lote a ser baixado é escolhido automaticamente pelo sistema (FIFO/validade) — não precisa informar.</span>
@@ -1300,6 +1298,7 @@ function viewCriticosOperacional(){
 }
 function wireCriticosOperacional(){
   const f = document.getElementById('form-retirada-rapida');
+  if(f) wireObraAplicacaoLink(f.querySelector('[name="obra"]'), f.querySelector('[name="aplicacao"]'));
   if(f) f.onsubmit = async (e)=>{
     e.preventDefault();
     if(f.dataset.enviando==="1") return;
@@ -1356,7 +1355,7 @@ function viewRetiradaKiosk(){
         <div><label class="field-label">Material</label><input disabled id="kiosk-material-label"></div>
         <div><label class="field-label">Quantidade</label><input type="number" min="0.01" step="0.01" name="quantidade" required placeholder="0"></div>
         <div><label class="field-label">Lote / etiqueta (opcional)</label><input name="lote"></div>
-        <div><label class="field-label">Aplicação / Onde foi usado</label><input name="aplicacao" placeholder="Ex: Filtro 3 — ETA"></div>
+        <div><label class="field-label">Aplicação / Onde foi usado</label><select name="aplicacao"><option value="">Selecione…</option></select></div>
         <input type="hidden" name="obra">
         <input type="hidden" name="material">
         <input type="hidden" name="programacaoId">
@@ -1444,7 +1443,7 @@ function wireRetiradaKiosk(){
     f.querySelector('[name="obra"]').value = p.obra;
     f.querySelector('[name="material"]').value = p.material;
     f.querySelector('[name="quantidade"]').value = p.quantidadePrevista||"";
-    f.querySelector('[name="aplicacao"]').value = p.observacao||"";
+    f.querySelector('[name="aplicacao"]').innerHTML = aplicacaoOptionsHTML(p.obra, p.observacao||"");
     f.querySelector('[name="programacaoId"]').value = p._id;
     f.querySelector('[name="rm"]').value = p.rm||"";
     document.getElementById('kiosk-obra-label').value = p.obra;
@@ -2396,7 +2395,7 @@ function viewCadastros(){
     </div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
       <div style="display:flex;gap:6px">
-        ${[["materiais","Materiais"],["obras","Obras"],["fornecedores","Fornecedores"]].map(([id,label])=>`<div class="tab-btn ${cadastroSub===id?'active':''}" data-cad="${id}">${label}</div>`).join("")}
+        ${[["materiais","Materiais"],["obras","Obras"],["fornecedores","Fornecedores"],["locais","Locais"]].map(([id,label])=>`<div class="tab-btn ${cadastroSub===id?'active':''}" data-cad="${id}">${label}</div>`).join("")}
       </div>
       <input id="cad-busca" type="search" placeholder="🔎 Buscar por código ou nome…" value="${esc(cadastroBusca)}" style="flex:1;min-width:220px;max-width:360px">
     </div>
@@ -2406,6 +2405,7 @@ function viewCadastros(){
 function renderCadastroBody(){
   if(cadastroSub==="materiais") return cadastroMateriaisHTML();
   if(cadastroSub==="obras") return cadastroObrasHTML();
+  if(cadastroSub==="locais") return cadastroLocaisHTML();
   return cadastroFornecedoresHTML();
 }
 function cadBuscaMatch(texto){
@@ -2452,12 +2452,33 @@ function cadastroFornecedoresHTML(){
       <td style="display:flex;gap:4px"><button class="btn btn-ghost btn-sm" data-edit-fornecedor="${f.codigo}">Editar</button><button class="btn btn-danger btn-sm" data-del-fornecedor="${f.codigo}">Excluir</button></td></tr>`).join(""):`<tr><td colspan="5" style="text-align:center;color:var(--text-faint);padding:20px">Nenhum fornecedor encontrado para "${esc(cadastroBusca)}".</td></tr>`}</tbody></table></div>
   </div>`;
 }
+// Locais são usados como as opções do campo "Aplicação" (RM, Movimentações, Retirada Rápida) —
+// cadastrados por obra, ex.: filtros de uma ETA (A01..A12, B01..B12...) ou decantadores (01..09).
+function cadastroLocaisHTML(){
+  const lista = STATE.locais.filter(l=>cadBuscaMatch(`${l.obra} ${l.nome}`));
+  const porObra = groupBy(lista, l=>l.obra);
+  const obrasComLocais = Object.keys(porObra).sort((a,b)=>String(a).localeCompare(String(b),'pt',{numeric:true}));
+  return `
+  <div class="card" style="padding:0">
+    <div style="padding:14px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
+      <h3 style="margin:0;font-size:13px;font-weight:700">Locais (${lista.length}${lista.length!==STATE.locais.length?` de ${STATE.locais.length}`:""})</h3>
+      <button class="btn btn-primary btn-sm" data-action="novo-local">+ Novo Local</button>
+    </div>
+    ${lista.length? obrasComLocais.map(obra=>`
+      <div style="padding:10px 16px;border-bottom:1px solid var(--border);background:var(--bg-soft,rgba(0,0,0,.02))"><b class="mono">Obra ${obra}</b></div>
+      <div class="scrollx"><table><thead><tr><th>Nome</th><th>Status</th><th></th></tr></thead>
+      <tbody>${porObra[obra].concat().sort((a,b)=>a.nome.localeCompare(b.nome,'pt',{numeric:true})).map(l=>`<tr><td>${esc(l.nome)}</td><td>${l.ativo!==false?pill("Ativo","good"):pill("Inativo","bad")}</td>
+        <td style="display:flex;gap:4px"><button class="btn btn-ghost btn-sm" data-edit-local="${l._id}">Editar</button><button class="btn btn-danger btn-sm" data-del-local="${l._id}">Excluir</button></td></tr>`).join("")}</tbody></table></div>
+    `).join("") : `<div style="text-align:center;color:var(--text-faint);padding:20px">Nenhum local encontrado para "${esc(cadastroBusca)}".</div>`}
+  </div>`;
+}
 function wireCadastros(){
   const bb=document.querySelector('[data-action="backup-completo"]'); if(bb) bb.onclick=exportBackupCompleto;
   document.querySelectorAll('[data-cad]').forEach(el=>el.onclick=()=>{ cadastroSub=el.dataset.cad; cadastroBusca=""; render(); });
   const bm=document.querySelector('[data-action="novo-material"]'); if(bm) bm.onclick=()=>openModalMaterial();
   const bo=document.querySelector('[data-action="nova-obra"]'); if(bo) bo.onclick=()=>openModalObra();
   const bf=document.querySelector('[data-action="novo-fornecedor"]'); if(bf) bf.onclick=()=>openModalFornecedor();
+  const bl=document.querySelector('[data-action="novo-local"]'); if(bl) bl.onclick=()=>openModalLocal();
   const buscaInput = document.getElementById('cad-busca');
   if(buscaInput){
     buscaInput.oninput = ()=>{
@@ -2468,6 +2489,7 @@ function wireCadastros(){
       const bm2=document.querySelector('[data-action="novo-material"]'); if(bm2) bm2.onclick=()=>openModalMaterial();
       const bo2=document.querySelector('[data-action="nova-obra"]'); if(bo2) bo2.onclick=()=>openModalObra();
       const bf2=document.querySelector('[data-action="novo-fornecedor"]'); if(bf2) bf2.onclick=()=>openModalFornecedor();
+      const bl2=document.querySelector('[data-action="novo-local"]'); if(bl2) bl2.onclick=()=>openModalLocal();
     };
   }
   wireCadastroBody();
@@ -2476,9 +2498,11 @@ function wireCadastroBody(){
   document.querySelectorAll('[data-edit-material]').forEach(el=>el.onclick=()=>openModalMaterial(el.dataset.editMaterial));
   document.querySelectorAll('[data-edit-obra]').forEach(el=>el.onclick=()=>openModalObra(el.dataset.editObra));
   document.querySelectorAll('[data-edit-fornecedor]').forEach(el=>el.onclick=()=>openModalFornecedor(el.dataset.editFornecedor));
+  document.querySelectorAll('[data-edit-local]').forEach(el=>el.onclick=()=>openModalLocal(el.dataset.editLocal));
   document.querySelectorAll('[data-del-material]').forEach(el=>el.onclick=async()=>{ if(confirm("Excluir material?")) await dbDelete("materiais", el.dataset.delMaterial); });
   document.querySelectorAll('[data-del-obra]').forEach(el=>el.onclick=async()=>{ if(confirm("Excluir obra?")) await dbDelete("obras", el.dataset.delObra); });
   document.querySelectorAll('[data-del-fornecedor]').forEach(el=>el.onclick=async()=>{ if(confirm("Excluir fornecedor?")) await dbDelete("fornecedores", el.dataset.delFornecedor); });
+  document.querySelectorAll('[data-del-local]').forEach(el=>el.onclick=async()=>{ if(confirm("Excluir local? Isso não apaga aplicações já registradas com esse nome em RMs/movimentações antigas, só remove da lista de opções.")) await dbDelete("locais", el.dataset.delLocal); });
 }
 
 /* ============================================================
@@ -2504,7 +2528,7 @@ function openModalMovimentacao(){
       <div><label class="field-label">Lote / NF</label><input name="lote" placeholder="Nº do lote ou da NF"></div>
       <div><label class="field-label">Validade (se entrada)</label><input type="date" name="validade"></div>
       <div><label class="field-label">Responsável</label><input name="responsavel" list="responsaveis-lista-mov">${responsavelDatalistHTML('responsaveis-lista-mov')}</div>
-      <div><label class="field-label">Aplicação</label><input name="aplicacao"></div>
+      <div><label class="field-label">Aplicação</label>${aplicacaoSelectHTML(obrasAtivas()[0].codigo, "")}</div>
       <div style="grid-column:span 2"><label class="field-label">Fornecedor (se for entrega direta, sem RM)</label><select name="fornecedor"><option value="">— nenhum —</option>${STATE.fornecedores.map(f=>`<option value="${f.codigo}">${esc(f.nome)}</option>`).join("")}</select>
         <div style="font-size:11px;color:var(--text-faint);margin-top:3px">Use quando o material chega direto do fornecedor pro estoque, sem passar por uma RM (equivalente à "RM 0" do controle em papel).</div>
       </div>
@@ -2518,6 +2542,7 @@ function openModalMovimentacao(){
   `);
   wireModalClose();
   const fMov = document.getElementById('form-mov');
+  wireObraAplicacaoLink(fMov.querySelector('[name="obra"]'), fMov.querySelector('[name="aplicacao"]'));
   fMov.onsubmit = async(e)=>{
     e.preventDefault();
     if(fMov.dataset.enviando==="1") return;
@@ -2629,7 +2654,7 @@ function openModalRM(numero){
       <div><label class="field-label">Previsão de Atendimento</label><input type="date" name="previsao" value="${rm?rm.previsao:''}" required></div>
       <div><label class="field-label">Solicitante</label><input name="solicitante" value="${rm?esc(rm.solicitante):''}" required></div>
       <div><label class="field-label">Responsável (Almoxarifado)</label><input name="responsavel" value="${rm?esc(rm.responsavel):''}" list="responsaveis-lista-rm">${responsavelDatalistHTML('responsaveis-lista-rm')}</div>
-      <div style="grid-column:span 2"><label class="field-label">Aplicação</label><input name="aplicacao" value="${rm?esc(rm.aplicacao):''}" required></div>
+      <div style="grid-column:span 2"><label class="field-label">Aplicação</label>${aplicacaoSelectHTML(rm?rm.obra:obrasAtivas()[0].codigo, rm?rm.aplicacao:'', "aplicacao", true)}</div>
       <div style="grid-column:span 2">
         <label class="field-label">Itens</label>
         <div style="font-size:11px;color:var(--text-faint);margin-bottom:4px">O campo "Nº PC" é opcional — preencha se esse item específico já tiver um pedido de compra vinculado (permite que a mesma RM tenha itens com fornecedores/PCs diferentes).</div>
@@ -2646,6 +2671,7 @@ function openModalRM(numero){
     </form>
   `);
   wireModalClose();
+  wireObraAplicacaoLink(document.querySelector('[name="obra"]'), document.querySelector('[name="aplicacao"]'));
   if(!rm){
     const tipoSelectRM = document.querySelector('[name="tipo"]');
     const retirarWrap = document.getElementById('rm-retirar-agora-wrap');
@@ -2868,6 +2894,43 @@ function openModalObra(codigo){
       if(ok){ toast("Obra salva.","success"); closeModal(); }
     } finally {
       fObra.dataset.enviando = ""; if(__btn) __btn.disabled = false;
+    }
+  };
+}
+function slugifyLocal(s){ return String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().trim().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,""); }
+function openModalLocal(id){
+  const l = id? STATE.locais.find(x=>x._id===id) : null;
+  openModal(`
+    ${modalHeader(l?"Editar Local":"Novo Local")}
+    <form id="form-local" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <div><label class="field-label">Obra</label><select name="obra">${obrasAtivas().map(o=>`<option value="${o.codigo}" ${(l?l.obra===o.codigo:o.codigo===obrasAtivas()[0].codigo)?'selected':''}>${o.codigo} — ${esc(o.nome)}</option>`).join("")}</select></div>
+      <div><label class="field-label">Status</label><select name="ativo"><option value="true" ${!l||l.ativo!==false?'selected':''}>Ativo</option><option value="false" ${l&&l.ativo===false?'selected':''}>Inativo</option></select></div>
+      <div style="grid-column:span 2"><label class="field-label">Nome</label><input name="nome" value="${l?esc(l.nome):''}" required placeholder="Ex: A01, Decantador 07, Canteiro Adm"></div>
+      <div style="grid-column:span 2;font-size:11px;color:var(--text-faint)">Esse nome aparece como opção no campo "Aplicação" dos formulários de RM, Movimentações e Retirada Rápida, filtrado pela obra selecionada.</div>
+      <div style="grid-column:span 2;display:flex;justify-content:flex-end;gap:8px;margin-top:6px"><button type="button" class="btn btn-ghost" data-close-modal>Cancelar</button><button type="submit" class="btn btn-primary">Salvar</button></div>
+    </form>
+  `);
+  wireModalClose();
+  const fLocal = document.getElementById('form-local');
+  fLocal.onsubmit = async(e)=>{
+    e.preventDefault();
+    if(fLocal.dataset.enviando==="1") return;
+    const __btn = fLocal.querySelector('[type="submit"]');
+    fLocal.dataset.enviando = "1"; if(__btn) __btn.disabled = true;
+    try{
+      const fd = new FormData(e.target);
+      const obra = fd.get('obra'); const nome = (fd.get('nome')||"").trim(); const ativo = fd.get('ativo')==="true";
+      if(!nome){ toast("Informe o nome do local.","error"); return; }
+      const novoId = `loc-${obra}-${slugifyLocal(nome)}`;
+      if(novoId !== (l?l._id:null) && STATE.locais.some(x=>x._id===novoId)){
+        toast("Já existe um local com esse nome nessa obra.","error"); return;
+      }
+      const ok = await dbSet("locais", novoId, {obra, nome, ativo});
+      if(!ok) return;
+      if(l && l._id!==novoId){ await dbDelete("locais", l._id); } // renomeou/trocou de obra: recria com novo id e apaga o antigo
+      toast("Local salvo.","success"); closeModal();
+    } finally {
+      fLocal.dataset.enviando = ""; if(__btn) __btn.disabled = false;
     }
   };
 }
