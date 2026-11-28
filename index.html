@@ -1448,59 +1448,42 @@ function wireCriticosOperacional(){
    VIEW: MODO CAMPO (kiosk — usuários com papel "campo")
    ============================================================ */
 function viewRetiradaKiosk(){
-  const pendencias = STATE.requisicoes.filter(r=>["aberta","aguardando_entrega","parcial"].includes(r.status)).sort((a,b)=>(a.previsao||"9999-99-99").localeCompare(b.previsao||"9999-99-99"));
   const hoje = todayISO();
   const atividades = (STATE.programacao||[]).filter(p=>p.data<=hoje && !p.concluido).sort((a,b)=>a.data.localeCompare(b.data));
   return `
   <div class="fade-in" style="display:flex;flex-direction:column;gap:14px">
-    ${atividades.length? `
     <div class="card" style="padding:0;overflow:hidden;border-left:4px solid var(--accent)">
-      <div style="padding:12px 16px;border-bottom:1px solid var(--border)"><h3 style="margin:0;font-size:13px;font-weight:700">⚡ Programado para hoje</h3></div>
+      <div style="padding:12px 16px;border-bottom:1px solid var(--border)"><h3 style="margin:0;font-size:13px;font-weight:700">⚡ Materiais designados para retirada</h3></div>
       <div style="display:flex;flex-direction:column">
-        ${atividades.map(p=>`
+        ${atividades.length? atividades.map(p=>`
           <div style="padding:10px 16px;border-bottom:1px solid var(--border);font-size:12.5px;display:flex;align-items:center;gap:10px">
             <div style="flex:1">
               <div><b class="mono">${p.obra}</b> ${p.data<hoje?'<span class="pill" style="color:var(--bad);background:var(--bad-soft);border:none">Atrasado — '+fmtDateBR(p.data)+'</span>':''}</div>
-              <div class="mono" style="font-weight:600">${esc(p.material)} — ${esc(materialByCode(p.material).nome)} · ${fmtNum(p.quantidadePrevista||0)} ${esc(materialByCode(p.material).unidade||'')}</div>
+              <div class="mono" style="font-weight:600">${esc(materialByCode(p.material).nome)} · ${fmtNum(p.quantidadePrevista||0)} ${esc(materialByCode(p.material).unidade||'')}</div>
               <div style="color:var(--text-faint)">${esc(p.responsavel||'')}${p.observacao?' · '+esc(p.observacao):''}</div>
             </div>
             <div style="display:flex;flex-direction:column;gap:4px">
               <button class="btn btn-primary btn-sm" data-usar-programacao="${p._id}">Retirar agora</button>
             </div>
-          </div>`).join("")}
+          </div>`).join("") : `
+          <div style="padding:16px;color:var(--text-faint);font-size:12.5px">Nenhuma movimentação designada no momento.</div>`}
       </div>
-    </div>`:""}
-    <div class="card" style="padding:18px">
-      <h2 class="display" style="margin:0 0 12px;font-size:16px;color:var(--accent)">Registrar Retirada / Movimentação</h2>
+    </div>
+    <div class="card" id="card-confirma-retirada" style="padding:18px;display:none">
+      <h2 class="display" style="margin:0 0 12px;font-size:16px;color:var(--accent)">Confirmar Retirada</h2>
       <form id="form-retirada-kiosk" style="display:flex;flex-direction:column;gap:12px">
-        <div><label class="field-label">Obra</label><select name="obra">${obrasAtivas().map(o=>`<option value="${o.codigo}">${o.codigo} — ${esc(o.nome)}</option>`).join("")}</select></div>
-        <div><label class="field-label">Tipo</label><select name="tipo"><option value="saida">Saída (retirada de material)</option><option value="entrada">Entrada (recebimento)</option></select></div>
-        <div><label class="field-label">Material</label>
-          <select name="material" required data-matbusca>
-            <option value="">Selecione…</option>
-            ${STATE.materiais.map(m=>`<option value="${m.codigo}">${m.codigo} — ${esc(m.nome)}${m.critico?" ⚠":""}</option>`).join("")}
-          </select>
-        </div>
+        <div><label class="field-label">Obra</label><input disabled id="kiosk-obra-label"></div>
+        <div><label class="field-label">Material</label><input disabled id="kiosk-material-label"></div>
         <div><label class="field-label">Quantidade</label><input type="number" min="0.01" step="0.01" name="quantidade" required placeholder="0"></div>
         <div><label class="field-label">Lote / etiqueta (opcional)</label><input name="lote"></div>
         <div><label class="field-label">Aplicação / Onde foi usado</label><input name="aplicacao" placeholder="Ex: Filtro 3 — ETA"></div>
+        <input type="hidden" name="obra">
+        <input type="hidden" name="material">
         <input type="hidden" name="programacaoId">
         <input type="hidden" name="rm">
         <button type="submit" class="btn btn-primary" style="justify-content:center;padding:12px">Confirmar</button>
       </form>
     </div>
-    ${pendencias.length? `
-    <div class="card" style="padding:0;overflow:hidden">
-      <div style="padding:12px 16px;border-bottom:1px solid var(--border)"><h3 style="margin:0;font-size:13px;font-weight:700">Pendências do dia (requisições em aberto)</h3></div>
-      <div style="display:flex;flex-direction:column">
-        ${pendencias.slice(0,15).map(r=>`
-          <div style="padding:10px 16px;border-bottom:1px solid var(--border);font-size:12.5px">
-            <div style="display:flex;justify-content:space-between"><b class="mono">${r.numero}</b> ${pill(rmStatusCfg(r.status).label, rmStatusCfg(r.status).color)}</div>
-            <div style="color:var(--text-dim)">${esc(r.aplicacao)} · Previsão ${fmtDateBR(r.previsao)}</div>
-            <div style="color:var(--text-faint)">${(r.itens||[]).map(i=>`${i.material} (${i.atendido||0}/${i.qtd})`).join(", ")}</div>
-          </div>`).join("")}
-      </div>
-    </div>`:""}
   </div>`;
 }
 function wireRetiradaKiosk(){
@@ -1514,12 +1497,13 @@ function wireRetiradaKiosk(){
       const fd = new FormData(f);
       const progId = fd.get('programacaoId');
       const ok = await registrarMovimentacao({
-        obra: fd.get('obra'), material: fd.get('material'), tipo: fd.get('tipo'), quantidade: fd.get('quantidade'),
+        obra: fd.get('obra'), material: fd.get('material'), tipo: "saida", quantidade: fd.get('quantidade'),
         lote: fd.get('lote'), aplicacao: fd.get('aplicacao'), responsavel: PROFILE.nome||"Campo", origemOverride:"campo",
         rm: fd.get('rm')||null,
       });
       if(ok){
         f.reset();
+        const card = document.getElementById('card-confirma-retirada'); if(card) card.style.display = "none";
         if(progId){
           const okProg = await dbMerge("programacao", progId, {concluido:true, concluidoEm:new Date().toISOString()});
           if(okProg){
@@ -1534,15 +1518,17 @@ function wireRetiradaKiosk(){
   };
   document.querySelectorAll('[data-usar-programacao]').forEach(el=>el.onclick=()=>{
     const p = (STATE.programacao||[]).find(x=>x._id===el.dataset.usarProgramacao); if(!p) return;
+    const card = document.getElementById('card-confirma-retirada'); if(card) card.style.display = "";
     f.querySelector('[name="obra"]').value = p.obra;
-    f.querySelector('[name="tipo"]').value = "saida";
     f.querySelector('[name="material"]').value = p.material;
     f.querySelector('[name="quantidade"]').value = p.quantidadePrevista||"";
     f.querySelector('[name="aplicacao"]').value = p.observacao||"";
     f.querySelector('[name="programacaoId"]').value = p._id;
     f.querySelector('[name="rm"]').value = p.rm||"";
-    f.scrollIntoView({behavior:"smooth", block:"start"});
-    toast("Formulário preenchido — confira e confirme.","info");
+    document.getElementById('kiosk-obra-label').value = p.obra;
+    document.getElementById('kiosk-material-label').value = materialByCode(p.material).nome;
+    card.scrollIntoView({behavior:"smooth", block:"start"});
+    toast("Confira a quantidade e confirme a retirada.","info");
   });
 }
 
