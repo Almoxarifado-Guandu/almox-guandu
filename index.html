@@ -1448,7 +1448,7 @@ function wireCriticosOperacional(){
    VIEW: MODO CAMPO (kiosk — usuários com papel "campo")
    ============================================================ */
 function viewRetiradaKiosk(){
-  const pendencias = STATE.requisicoes.filter(r=>["aberta","aguardando_entrega","parcial"].includes(r.status)).sort((a,b)=>a.previsao.localeCompare(b.previsao));
+  const pendencias = STATE.requisicoes.filter(r=>["aberta","aguardando_entrega","parcial"].includes(r.status)).sort((a,b)=>(a.previsao||"9999-99-99").localeCompare(b.previsao||"9999-99-99"));
   const hoje = todayISO();
   const atividades = (STATE.programacao||[]).filter(p=>p.data<=hoje && !p.concluido).sort((a,b)=>a.data.localeCompare(b.data));
   return `
