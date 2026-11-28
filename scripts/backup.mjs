@@ -12,23 +12,44 @@ if (!SUPABASE_URL || !SERVICE_KEY) {
 }
 
 const TABELAS = [
-  "obras", "fornecedores", "materiais", "estoque", "lotes",
+  "obras", "fornecedores", "materiais", "estoque", "lotes", "locais",
   "requisicoes", "pedidos", "movimentacoes", "programacao", "agendamentos",
+  "profiles",
 ];
 
+const PK_POR_TABELA = {
+  obras: "codigo", fornecedores: "codigo", materiais: "codigo", estoque: "id", lotes: "id",
+  requisicoes: "numero", pedidos: "numero", movimentacoes: "id", agendamentos: "id",
+  programacao: "id", locais: "id", profiles: "id",
+};
+
+const TAMANHO_PAGINA = 1000; // o PostgREST do Supabase limita cada resposta por padrão; paginamos com o header Range pra não perder linhas.
+
 async function buscarTabela(nome) {
-  const url = `${SUPABASE_URL}/rest/v1/${nome}?select=*`;
-  const resp = await fetch(url, {
-    headers: {
-      apikey: SERVICE_KEY,
-      Authorization: `Bearer ${SERVICE_KEY}`,
-    },
-  });
-  if (!resp.ok) {
-    const texto = await resp.text();
-    throw new Error(`Falha ao ler "${nome}": ${resp.status} ${texto}`);
+  const pk = PK_POR_TABELA[nome] || "id";
+  const linhas = [];
+  let inicio = 0;
+  for (;;) {
+    const fim = inicio + TAMANHO_PAGINA - 1;
+    // Ordena pela chave primária pra paginação ficar estável entre uma página e outra.
+    const resp = await fetch(`${SUPABASE_URL}/rest/v1/${nome}?select=*&order=${pk}.asc`, {
+      headers: {
+        apikey: SERVICE_KEY,
+        Authorization: `Bearer ${SERVICE_KEY}`,
+        Range: `${inicio}-${fim}`,
+        Prefer: "count=exact",
+      },
+    });
+    if (!resp.ok && resp.status !== 206) {
+      const texto = await resp.text();
+      throw new Error(`Falha ao ler "${nome}" (range ${inicio}-${fim}): ${resp.status} ${texto}`);
+    }
+    const pagina = await resp.json();
+    linhas.push(...pagina);
+    if (pagina.length < TAMANHO_PAGINA) break; // última página
+    inicio += TAMANHO_PAGINA;
   }
-  return resp.json();
+  return linhas;
 }
 
 async function main() {

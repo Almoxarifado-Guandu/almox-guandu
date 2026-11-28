@@ -281,7 +281,7 @@ async function initAuth(){
         SESSION = newSession||null;
         if(SESSION){
           await carregarPerfil(SESSION.user.id);
-          if(!booted){ booted=true; await startSubscriptions(); await maybeSeed(); }
+          if(!booted){ booted=true; await startSubscriptions(); }
         } else {
           PROFILE=null; booted=false;
           UNSUBS.forEach(u=>{try{u()}catch(e){}}); UNSUBS=[];
@@ -305,7 +305,7 @@ window.addEventListener('unhandledrejection', function(ev){
 });
 
 /* ---------- Utilities ---------- */
-const uid = (p="id")=> p+"-"+Math.random().toString(36).slice(2,9);
+const uid = (p="id")=> p+"-"+(window.crypto&&crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString(36)+Math.random().toString(36).slice(2,10)));
 // Usa o dia/mês/ano LOCAL do dispositivo (não UTC) — importante porque toISOString()
 // converte para UTC e, à noite no horário do Brasil (UTC-3), já "vira" o dia seguinte.
 const todayISO = ()=>{
@@ -463,123 +463,6 @@ async function startSubscriptions(){
   },10000);
 }
 
-/* ---------- Seeding (only if empty) ---------- */
-async function maybeSeed(){
-  if(!DBC || !CAN_EDIT) return;
-  if(!PROFILE || !["admin","almoxarifado"].includes(PROFILE.role)) return;
-  try{
-    const { count, error } = await sb.from("obras").select("codigo", {count:"exact", head:true});
-    if(error) throw error;
-    if((count||0) > 0) return; // já tem dados, não semear de novo
-  }catch(e){ console.error("seed check failed", e); return; }
-  try{
-    const ops=[];
-    const obras=[
-      {codigo:"1306", nome:"Consórcio Guandu Filtros", ativa:true},
-      {codigo:"1344", nome:"Consórcio Translodo", ativa:true},
-    ];
-    obras.forEach(o=> ops.push({op:"set", path:`obras/${o.codigo}`, data:o}));
-
-    const fornecedores=[
-      {codigo:"FOR-001", nome:"AçoForte Distribuidora S.A.", cidade:"São Paulo", uf:"SP"},
-      {codigo:"FOR-002", nome:"EletroCondutor Industrial Ltda", cidade:"Campinas", uf:"SP"},
-      {codigo:"FOR-003", nome:"HidroVale Conexões e Tubos", cidade:"Contagem", uf:"MG"},
-      {codigo:"FOR-004", nome:"ProtegeMax EPIs & Segurança", cidade:"Guarulhos", uf:"SP"},
-      {codigo:"FOR-005", nome:"FoxSul Parafusos e Ferragens", cidade:"Curitiba", uf:"PR"},
-      {codigo:"FOR-006", nome:"Votoran Minerais e Cimentos", cidade:"Sorocaba", uf:"SP"},
-    ];
-    fornecedores.forEach(f=> ops.push({op:"set", path:`fornecedores/${f.codigo}`, data:f}));
-
-    const materiais=[
-      {codigo:"MAT-0101", nome:"Vergalhão CA-50 12,5mm (barra 12m)", categoria:"Aço & Estrutural", unidade:"UN", critico:false},
-      {codigo:"MAT-0102", nome:"Cabo Flexível 750V 10mm² Preto", categoria:"Elétrica & Automação", unidade:"M", critico:true},
-      {codigo:"MAT-0103", nome:"Tubo PVC Soldável 100mm (barra 6m)", categoria:"Hidráulica & Tubulação", unidade:"UN", critico:false},
-      {codigo:"MAT-0104", nome:"Capacete de Segurança Aba Frontal Classe B", categoria:"EPI & Segurança", unidade:"UN", critico:false},
-      {codigo:"MAT-0105", nome:"Cimento CP-II-32 Saco 50kg", categoria:"Cimento & Agregados", unidade:"SC", critico:true},
-      {codigo:"MAT-0106", nome:"Eletroduto Rosqueável 3/4\"", categoria:"Elétrica & Automação", unidade:"UN", critico:false},
-      {codigo:"MAT-0107", nome:"Disjuntor Tripolar DIN 63A Curva C", categoria:"Elétrica & Automação", unidade:"UN", critico:false},
-      {codigo:"MAT-0108", nome:"Chumbador Parabolt 1/2\" x 4\" Aço Zincado", categoria:"Fixadores & Consumíveis", unidade:"UN", critico:false},
-      {codigo:"MAT-0109", nome:"Registro Gaveta Bruto Bronze 2\"", categoria:"Hidráulica & Tubulação", unidade:"UN", critico:false},
-      {codigo:"MAT-0110", nome:"Luva Vaqueta Mista Cano Curto", categoria:"EPI & Segurança", unidade:"PAR", critico:false},
-      {codigo:"MAT-0111", nome:"Disco de Corte Inox 7\" x 1/8\"", categoria:"Ferramentas & Equipamentos", unidade:"UN", critico:false},
-      {codigo:"MAT-0112", nome:"Perfil Metálico W200x19,3 (barra 6m)", categoria:"Aço & Estrutural", unidade:"UN", critico:false},
-      {codigo:"MAT-0201", nome:"Carvão Antracito Granulometria 0,8-1,2mm", categoria:"Químicos & Tratamento", unidade:"SC", critico:true},
-      {codigo:"MAT-0202", nome:"Areia Filtrante Efetiva 0,45-0,55mm", categoria:"Químicos & Tratamento", unidade:"SC", critico:true},
-      {codigo:"MAT-0203", nome:"Sulfato de Alumínio Ferroso", categoria:"Químicos & Tratamento", unidade:"KG", critico:true},
-      {codigo:"MAT-0204", nome:"Hipoclorito de Sódio 12%", categoria:"Químicos & Tratamento", unidade:"L", critico:true},
-    ];
-    materiais.forEach(m=> ops.push({op:"set", path:`materiais/${m.codigo}`, data:m}));
-
-    const estoqueSeed=[
-      ["1306","MAT-0101",42,15,60,98,"PÁTIO-A1"],["1344","MAT-0101",30,5,40,70,"PÁTIO-B1"],
-      ["1306","MAT-0102",0,0,250,400,"RACK-E03"],["1344","MAT-0102",60,10,150,220,"RACK-B3"],
-      ["1306","MAT-0103",54,10,48,68,"BAIA-H02"],["1344","MAT-0103",20,0,30,45,"BAIA-B2"],
-      ["1306","MAT-0104",28,4,38,45,"ARM-EPI-01"],["1344","MAT-0104",50,8,30,40,"ARM-EPI-B1"],
-      ["1306","MAT-0105",140,40,180,0,"GALPÃO-C1"],["1344","MAT-0105",0,0,100,150,"GALPÃO-B1"],
-      ["1306","MAT-0107",8,2,12,18,"RACK-E07"],["1344","MAT-0107",15,0,10,15,"RACK-B4"],
-      ["1306","MAT-0108",420,60,150,220,"GAV-F12"],["1306","MAT-0109",14,0,8,0,"PRAT-H09"],
-      ["1306","MAT-0110",130,10,120,160,"ARM-EPI-04"],["1306","MAT-0111",210,20,190,260,"EST-FER-02"],
-      ["1306","MAT-0112",16,4,12,18,"PÁTIO-A4"],
-      ["1306","MAT-0201",6,0,10,18,"SILO-Q1"],["1344","MAT-0201",14,0,10,15,"SILO-B1"],
-      ["1306","MAT-0202",9,0,12,20,"SILO-Q2"],["1344","MAT-0202",11,0,10,15,"SILO-B2"],
-      ["1306","MAT-0203",85,0,120,200,"TANQUE-Q1"],["1306","MAT-0204",140,0,150,250,"TANQUE-Q2"],
-    ];
-    estoqueSeed.forEach(([obra,material,saldo,reservado,minimo,seguranca,endereco])=>{
-      ops.push({op:"set", path:`estoque/${obra}_${material}`, data:{obra,material,saldoAtual:saldo,reservado,minimo,seguranca,endereco,atualizadoEm:new Date().toISOString()}});
-    });
-
-    const rms=[
-      {numero:"RM-1306-0473", obra:"1306", abertura:"2026-11-20", previsao:"2026-11-23", solicitante:"Almoxarifado (Alerta Automático)", responsavel:"Coordenação de Suprimentos", aplicacao:"Reposição Urgente — Estoque Mínimo Atingido", status:"aguardando_compra", itens:[{material:"MAT-0102",qtd:400,atendido:0},{material:"MAT-0101",qtd:48,atendido:0},{material:"MAT-0104",qtd:17,atendido:0},{material:"MAT-0107",qtd:10,atendido:0}], pedido:null},
-      {numero:"RM-1306-0411", obra:"1306", abertura:"2026-08-10", previsao:"2026-08-18", solicitante:"Eng. Marcos Vinícius", responsavel:"Carlos Eduardo (Almox.)", aplicacao:"Fundação Bloco A", status:"atendida", itens:[{material:"MAT-0101",qtd:120,atendido:120}], pedido:"PC-2026-0812"},
-      {numero:"RM-1306-0428", obra:"1306", abertura:"2026-10-12", previsao:"2026-10-13", solicitante:"Tec. Seg. Camila Rocha", responsavel:"Carlos Eduardo (Almox.)", aplicacao:"Canteiro Geral 1306", status:"atendida", itens:[{material:"MAT-0104",qtd:25,atendido:25},{material:"MAT-0110",qtd:40,atendido:40}], pedido:null},
-      {numero:"RM-1306-0445", obra:"1306", abertura:"2026-11-05", previsao:"2026-11-15", solicitante:"Eng. Marcos Vinícius", responsavel:"Carlos Eduardo (Almox.)", aplicacao:"Galpão Industrial Eixo 4", status:"aguardando_entrega", itens:[{material:"MAT-0102",qtd:500,atendido:0},{material:"MAT-0107",qtd:15,atendido:0}], pedido:"PC-2026-0891"},
-      {numero:"RM-1306-0452", obra:"1306", abertura:"2026-11-16", previsao:"2026-11-24", solicitante:"Eng. Helena Costa", responsavel:"Carlos Eduardo (Almox.)", aplicacao:"Armação Viga Baldrame", status:"aguardando_compra", itens:[{material:"MAT-0101",qtd:90,atendido:0}], pedido:null},
-      {numero:"RM-1306-0459", obra:"1306", abertura:"2026-11-19", previsao:"2026-11-28", solicitante:"Enc. André Luiz", responsavel:"Carlos Eduardo (Almox.)", aplicacao:"Montagem Mecânica Pátio", status:"aberta", itens:[{material:"MAT-0108",qtd:120,atendido:0},{material:"MAT-0111",qtd:50,atendido:0}], pedido:null},
-      {numero:"RM-1306-0402", obra:"1306", abertura:"2026-07-22", previsao:"2026-07-29", solicitante:"Enc. André Luiz", responsavel:"Carlos Eduardo (Almox.)", aplicacao:"Revisão Projeto Elétrico", status:"cancelada", itens:[{material:"MAT-0107",qtd:10,atendido:0}], pedido:null},
-    ];
-    rms.forEach(r=> ops.push({op:"set", path:`requisicoes/${r.numero}`, data:r}));
-
-    const pedidos=[
-      {numero:"PC-2026-0812", fornecedor:"FOR-001", obra:"1306", itens:[{material:"MAT-0101",qtd:120}], emissao:"2026-08-11", previsaoEntrega:"2026-08-16", entregaReal:"2026-08-18", status:"entregue"},
-      {numero:"PC-2026-0891", fornecedor:"FOR-002", obra:"1306", itens:[{material:"MAT-0102",qtd:500},{material:"MAT-0107",qtd:15}], emissao:"2026-11-05", previsaoEntrega:"2026-11-10", entregaReal:null, status:"atrasado"},
-      {numero:"PC-2026-0905", fornecedor:"FOR-004", obra:"1306", itens:[{material:"MAT-0104",qtd:30}], emissao:"2026-11-15", previsaoEntrega:"2026-11-22", entregaReal:null, status:"pendente"},
-      {numero:"PC-2026-0910", fornecedor:"FOR-005", obra:"1344", itens:[{material:"MAT-0108",qtd:200}], emissao:"2026-11-16", previsaoEntrega:"2026-11-21", entregaReal:"2026-11-20", status:"entregue"},
-      {numero:"PC-2026-0918", fornecedor:"FOR-006", obra:"1306", itens:[{material:"MAT-0105",qtd:300}], emissao:"2026-11-18", previsaoEntrega:"2026-11-25", entregaReal:null, status:"pendente"},
-    ];
-    pedidos.forEach(p=> ops.push({op:"set", path:`pedidos/${p.numero}`, data:p}));
-
-    const movs=[];
-    const matsForConsumo=["MAT-0101","MAT-0102","MAT-0104","MAT-0105","MAT-0107","MAT-0201","MAT-0202"];
-    const months=["2026-06","2026-07","2026-08","2026-09","2026-10","2026-11"];
-    matsForConsumo.forEach(mat=>{
-      months.forEach((ym,idx)=>{
-        const base = 10 + (mat==="MAT-0105"?60:mat==="MAT-0101"?25:mat==="MAT-0102"?18:8);
-        const qty = Math.max(1, Math.round(base + Math.sin(idx+mat.length)*base*0.3));
-        movs.push({obra:"1306", material:mat, tipo:"saida", quantidade:qty, lote:"LT-"+ym.replace("-","")+"-"+mat.slice(-2), data: ym+"-"+String(10+idx).padStart(2,"0"), responsavel:"Carlos Eduardo (Almox.)", origem:"consumo", rm:null, observacao:""});
-      });
-    });
-    movs.forEach(m=> ops.push({op:"set", path:`movimentacoes/${uid('mov')}`, data:m}));
-
-    const lotesSeed=[
-      ["1306","MAT-0105","LT-0105-A",60,"2026-05-10","2026-12-05",null],
-      ["1306","MAT-0105","LT-0105-B",80,"2026-09-02","2027-04-01",null],
-      ["1306","MAT-0201","LT-0201-A",6,"2026-06-20","2026-11-30",null],
-      ["1344","MAT-0201","LT-0201-B",14,"2026-09-10","2027-03-10",null],
-      ["1306","MAT-0202","LT-0202-A",9,"2026-07-01","2026-11-25",null],
-      ["1306","MAT-0203","LT-0203-A",85,"2026-08-15","2027-08-15",null],
-      ["1306","MAT-0204","LT-0204-A",140,"2026-10-01","2026-12-15",null],
-      ["1306","MAT-0102","LT-0102-A",60,"2026-10-05",null,null],
-    ];
-    lotesSeed.forEach(([obra,material,lote,qtd,dataEntrada,validade,fornecedor])=>{
-      ops.push({op:"set", path:`lotes/${obra}_${material}_${lote}`.replace(/[^\w\-\/]/g,"_"), data:{obra,material,lote,quantidade:qtd,dataEntrada,validade,fornecedor}});
-    });
-
-    for(let i=0;i<ops.length;i+=25){
-      const batch = ops.slice(i,i+25);
-      await Promise.all(batch.map(o=> DBC.doc(o.path).set(o.data)));
-    }
-  }catch(e){ console.error("seed failed", e); }
-}
 
 /* ============================================================
    DATA HELPERS
@@ -697,9 +580,13 @@ async function dbSet(col,id,data){
 }
 async function dbMerge(col,id,data){
   if(!DBC){ toast("Banco de dados indisponível nesta visualização.","error"); return false; }
-  try{ await DBC.doc(`${col}/${id}`).update ? await DBC.doc(`${col}/${id}`).update(data) : await DBC.doc(`${col}/${id}`).set(data,{merge:true}); return true; }
-  catch(e){
-    try{ await DBC.doc(`${col}/${id}`).set(data,{merge:true}); return true; }
+  const doc = DBC.doc(`${col}/${id}`);
+  try{
+    if(doc.update) await doc.update(data);
+    else await doc.set(data,{merge:true});
+    return true;
+  } catch(e){
+    try{ await doc.set(data,{merge:true}); return true; }
     catch(e2){ console.error(e2); toast("Não foi possível salvar: "+(e2&&e2.message||e2),"error"); return false; }
   }
 }
@@ -1789,15 +1676,15 @@ function viewRMOperacional(){
         <th>Nº RM</th><th>Tipo</th><th>Obra</th><th>Abertura</th><th>Previsão</th><th>Solicitante</th><th>Responsável</th><th>Aplicação</th><th>Itens</th><th>Pedido</th><th>Status</th><th>Atraso</th><th></th>
       </tr></thead><tbody>
       ${rms.map(r=>`<tr>
-        <td class="mono">${r.numero}</td>
+        <td class="mono">${esc(r.numero)}</td>
         <td>${r.tipo==='retirada_estoque'?pill('Retirada','info'):pill('Compra','warn')}</td>
-        <td>${r.obra}</td><td class="mono">${fmtDateBR(r.abertura)}</td><td class="mono">${fmtDateBR(r.previsao)}</td>
+        <td>${esc(r.obra)}</td><td class="mono">${fmtDateBR(r.abertura)}</td><td class="mono">${fmtDateBR(r.previsao)}</td>
         <td>${esc(r.solicitante)}</td><td>${esc(r.responsavel)}</td><td>${esc(r.aplicacao)}</td>
-        <td style="max-width:220px;white-space:normal">${(r.itens||[]).map(i=>`${i.material} (${i.atendido||0}/${i.qtd})`).join(", ")}</td>
-        <td>${rmPedidosDoItens(r).join(", ")||r.pedido||"—"}</td>
+        <td style="max-width:220px;white-space:normal">${(r.itens||[]).map(i=>`${esc(i.material)} (${i.atendido||0}/${i.qtd})`).join(", ")}</td>
+        <td>${esc(rmPedidosDoItens(r).join(", ")||r.pedido||"—")}</td>
         <td>${pill(rmStatusCfg(r.status).label, rmStatusCfg(r.status).color)}</td>
         <td>${rmAtrasoDias(r)>0? `<span style="color:var(--bad);font-weight:700">${rmAtrasoDias(r)}d</span>` : "0"}</td>
-        <td><button class="btn btn-ghost btn-sm" data-abrir-rm="${r.numero}">Abrir</button></td>
+        <td><button class="btn btn-ghost btn-sm" data-abrir-rm="${esc(r.numero)}">Abrir</button></td>
       </tr>`).join("")}
       </tbody></table>
       </div>
@@ -1827,11 +1714,11 @@ function viewComprasOperacional(){
       <div class="scrollx">
       <table><thead><tr><th>PC</th><th>Obra</th><th>Fornecedor</th><th>Emissão</th><th>Previsão</th><th>Entrega Real</th><th>Status</th><th>Atraso</th><th></th></tr></thead>
       <tbody>${pcs.map(p=>`<tr>
-        <td class="mono">${p.numero}</td><td>${p.obra}</td><td>${esc(fornecedorByCode(p.fornecedor).nome)}</td>
+        <td class="mono">${esc(p.numero)}</td><td>${esc(p.obra)}</td><td>${esc(fornecedorByCode(p.fornecedor).nome)}</td>
         <td class="mono">${fmtDateBR(p.emissao)}</td><td class="mono">${fmtDateBR(p.previsaoEntrega)}</td><td class="mono">${p.entregaReal?fmtDateBR(p.entregaReal):"—"}</td>
         <td>${pill(pcStatusCfg(p.status).label, pcStatusCfg(p.status).color)}</td>
         <td>${pcAtrasoDias(p)>0?`<span style="color:var(--bad);font-weight:700">${pcAtrasoDias(p)}d</span>`:"0"}</td>
-        <td><button class="btn btn-ghost btn-sm" data-abrir-pc="${p.numero}">Abrir</button></td>
+        <td><button class="btn btn-ghost btn-sm" data-abrir-pc="${esc(p.numero)}">Abrir</button></td>
       </tr>`).join("")}</tbody></table>
       </div>
     </div>
@@ -1858,14 +1745,14 @@ function viewMovimentacoes(){
       <div class="scrollx">
       <table><thead><tr><th>Data</th><th>Obra</th><th>Tipo</th><th>Material</th><th>Nome</th><th>Qtd</th><th>Lote/NF</th><th>Lote(s) Consumido(s)</th><th>Aplicação</th><th>Fornecedor</th><th>RM</th><th>Responsável</th><th>Origem</th>${CAN_EDIT?'<th></th>':''}</tr></thead>
       <tbody>${movs.slice(0,300).map(m=>`<tr>
-        <td class="mono">${fmtDateBR(m.data)}</td><td>${m.obra}</td>
+        <td class="mono">${fmtDateBR(m.data)}</td><td>${esc(m.obra)}</td>
         <td>${pill(m.tipo==="entrada"?"Entrada":"Saída", m.tipo==="entrada"?"good":"info")}</td>
-        <td class="mono">${m.material}</td><td>${esc(materialByCode(m.material).nome)}</td>
-        <td class="mono">${fmtNum(m.quantidade)}</td><td>${m.lote||"—"}</td>
-        <td style="max-width:220px;white-space:normal">${(m.lotesConsumidos||[]).map(lc=>`${lc.lote} (${fmtNum(lc.qtd)})`).join(", ")||"—"}</td>
+        <td class="mono">${esc(m.material)}</td><td>${esc(materialByCode(m.material).nome)}</td>
+        <td class="mono">${fmtNum(m.quantidade)}</td><td>${esc(m.lote)||"—"}</td>
+        <td style="max-width:220px;white-space:normal">${(m.lotesConsumidos||[]).map(lc=>`${esc(lc.lote)} (${fmtNum(lc.qtd)})`).join(", ")||"—"}</td>
         <td>${esc(m.aplicacao||"—")}</td>
         <td>${m.fornecedor?esc(fornecedorByCode(m.fornecedor).nome):"—"}</td>
-        <td class="mono">${m.rm||"—"}</td>
+        <td class="mono">${esc(m.rm)||"—"}</td>
         <td>${esc(m.responsavel)}</td><td>${esc(m.origem)}</td>
         ${CAN_EDIT?`<td><button class="btn btn-danger btn-sm" data-del-mov="${m._id}" title="Excluir e corrigir estoque">✕</button></td>`:''}
       </tr>`).join("")}</tbody></table>
@@ -1948,7 +1835,7 @@ function openModalProgramacao(existing){
       <div><label class="field-label">Data</label><input type="date" name="data" value="${existing?existing.data:todayISO()}" required></div>
       <div style="grid-column:span 2"><label class="field-label">Nº da RM / Controle de Saída — opcional</label>
         <input name="rm" id="prog-rm-input" value="${existing?esc(existing.rm||''):''}" placeholder="Ex: 6861 ou RM-1306-6861" list="prog-rm-datalist" autocomplete="off">
-        <datalist id="prog-rm-datalist">${pendingRMs.map(r=>`<option value="${r.numero}">${esc(r.aplicacao||'')} (${r.obra})</option>`).join("")}</datalist>
+        <datalist id="prog-rm-datalist">${pendingRMs.map(r=>`<option value="${esc(r.numero)}">${esc(r.aplicacao||'')} (${esc(r.obra)})</option>`).join("")}</datalist>
         <div id="prog-rm-status" style="font-size:11px;color:var(--text-faint);margin-top:3px">Digite só o número do controle em papel (ex: 6861 — vira RM-&lt;obra&gt;-6861) ou o código completo de uma RM já aberta. Se o número ainda não existir no sistema, a RM é criada automaticamente como retirada de estoque.</div>
       </div>
       ${existing? `
@@ -2641,7 +2528,7 @@ function openModalMovimentacao(){
         <div style="font-size:11px;color:var(--text-faint);margin-top:3px">Use quando o material chega direto do fornecedor pro estoque, sem passar por uma RM (equivalente à "RM 0" do controle em papel).</div>
       </div>
       <div style="grid-column:span 2"><label class="field-label">RM vinculada (opcional)</label><input name="rm" placeholder="Ex: RM-1306-0445" list="rm-lista-abertas">
-        <datalist id="rm-lista-abertas">${STATE.requisicoes.filter(r=>!["atendida","cancelada"].includes(r.status)).map(r=>`<option value="${r.numero}">`).join("")}</datalist>
+        <datalist id="rm-lista-abertas">${STATE.requisicoes.filter(r=>!["atendida","cancelada"].includes(r.status)).map(r=>`<option value="${esc(r.numero)}">`).join("")}</datalist>
         <div style="font-size:11px;color:var(--text-faint);margin-top:3px">Se preenchido e o material bater com um item pendente dessa RM, o atendimento dela é atualizado sozinho.</div>
       </div>
       <div style="grid-column:span 2"><label class="field-label">Observação</label><textarea name="observacao" rows="2"></textarea></div>
@@ -3079,7 +2966,6 @@ async function boot(){
   if(!SESSION || booted) return;
   booted=true;
   await startSubscriptions();
-  await maybeSeed();
 }
 </script>
 <script>
