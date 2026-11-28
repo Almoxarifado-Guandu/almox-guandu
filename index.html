@@ -240,7 +240,7 @@ async function carregarPerfil(userId){
   try{
     const { data, error, status, statusText } = await sb.from("profiles").select("*").eq("id",userId).maybeSingle();
     if(error){ PERFIL_ERRO = `[${status||"?"}] ${error.message||statusText||"erro desconhecido"}${error.hint?(" — "+error.hint):""}`; throw error; }
-    if(data){ PROFILE = { nome:data.nome, role:data.role }; CAN_EDIT = ["admin","almoxarifado"].includes(data.role); return; }
+    if(data){ PROFILE = { nome:data.nome, role:data.role, podeEntrada: !!data.pode_entrada || ["admin","almoxarifado"].includes(data.role) }; CAN_EDIT = ["admin","almoxarifado"].includes(data.role); return; }
     // Sessão "fantasma": o token no navegador aponta pra um usuário que não existe mais
     // em profiles (ex.: conta recriada). Em vez de assumir 'campo' em silêncio, encerra
     // a sessão velha para forçar um login limpo com o usuário atual.
@@ -249,7 +249,7 @@ async function carregarPerfil(userId){
     PROFILE = null;
     try{ await sb.auth.signOut(); }catch(e){}
     SESSION = null;
-  }catch(e){ console.error("perfil falhou",e); if(!PERFIL_ERRO) PERFIL_ERRO = String((e&&e.message)||e); PROFILE = { nome:"", role:"campo" }; CAN_EDIT = false; }
+  }catch(e){ console.error("perfil falhou",e); if(!PERFIL_ERRO) PERFIL_ERRO = String((e&&e.message)||e); PROFILE = { nome:"", role:"campo", podeEntrada:false }; CAN_EDIT = false; }
 }
 
 function mostrarErroFatal(msg){
@@ -1484,9 +1484,45 @@ function viewRetiradaKiosk(){
         <button type="submit" class="btn btn-primary" style="justify-content:center;padding:12px">Confirmar</button>
       </form>
     </div>
+    ${PROFILE.podeEntrada? `
+    <div class="card" style="padding:18px">
+      <h2 class="display" style="margin:0 0 12px;font-size:16px;color:var(--accent)">Registrar Entrada (recebimento)</h2>
+      <form id="form-entrada-kiosk" style="display:flex;flex-direction:column;gap:12px">
+        <div><label class="field-label">Obra</label><select name="obra">${obrasAtivas().map(o=>`<option value="${o.codigo}">${o.codigo} — ${esc(o.nome)}</option>`).join("")}</select></div>
+        <div><label class="field-label">Material</label>
+          <select name="material" required data-matbusca>
+            <option value="">Selecione…</option>
+            ${STATE.materiais.map(m=>`<option value="${m.codigo}">${m.codigo} — ${esc(m.nome)}</option>`).join("")}
+          </select>
+        </div>
+        <div><label class="field-label">Quantidade</label><input type="number" min="0.01" step="0.01" name="quantidade" required placeholder="0"></div>
+        <div><label class="field-label">Lote / NF</label><input name="lote" placeholder="Nº do lote ou da NF"></div>
+        <div><label class="field-label">Fornecedor (se for entrega direta, sem RM)</label><select name="fornecedor"><option value="">— nenhum —</option>${STATE.fornecedores.map(f=>`<option value="${f.codigo}">${esc(f.nome)}</option>`).join("")}</select></div>
+        <div><label class="field-label">Observação</label><input name="observacao" placeholder="Opcional"></div>
+        <button type="submit" class="btn btn-primary" style="justify-content:center;padding:12px">Confirmar Entrada</button>
+      </form>
+    </div>`:""}
   </div>`;
 }
 function wireRetiradaKiosk(){
+  const fEnt = document.getElementById('form-entrada-kiosk');
+  if(fEnt) fEnt.onsubmit = async(e)=>{
+    e.preventDefault();
+    if(fEnt.dataset.enviando==="1") return;
+    const __btn = fEnt.querySelector('[type="submit"]');
+    fEnt.dataset.enviando = "1"; if(__btn) __btn.disabled = true;
+    try{
+      const fd = new FormData(fEnt);
+      const ok = await registrarMovimentacao({
+        obra: fd.get('obra'), material: fd.get('material'), tipo: "entrada", quantidade: fd.get('quantidade'),
+        lote: fd.get('lote'), fornecedor: fd.get('fornecedor')||null, observacao: fd.get('observacao'),
+        responsavel: PROFILE.nome||"Campo", origemOverride:"campo",
+      });
+      if(ok){ fEnt.reset(); toast("Entrada registrada.","success"); }
+    } finally {
+      fEnt.dataset.enviando = ""; if(__btn) __btn.disabled = false;
+    }
+  };
   const f = document.getElementById('form-retirada-kiosk');
   if(f) f.onsubmit = async(e)=>{
     e.preventDefault();
