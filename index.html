@@ -1583,16 +1583,31 @@ function wireRetiradaKiosk(){
 const ESTQ = { texto:"", situacao:"", categoria:"", critico:"", ordem:"", dir:1, digitou:0 };
 const ESTQ_SITU = { zero:SITUACAO_ESTOQUE.ZERO, baixo:SITUACAO_ESTOQUE.BAIXO, ok:SITUACAO_ESTOQUE.OK };
 function estqNorm(t){ return String(t===undefined||t===null?"":t).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase(); }
+function estoqueSaidasMaps(){
+  const totalMap = new Map(), mesMap = new Map();
+  const hoje = new Date(); const anoMes = `${hoje.getFullYear()}-${String(hoje.getMonth()+1).padStart(2,'0')}`;
+  for(const m of (STATE.movimentacoes||[])){
+    if(m.tipo!=='saida') continue;
+    const chave = `${m.obra}_${m.material}`;
+    const qtd = Number(m.quantidade)||0;
+    totalMap.set(chave, (totalMap.get(chave)||0)+qtd);
+    if((m.data||'').slice(0,7)===anoMes) mesMap.set(chave, (mesMap.get(chave)||0)+qtd);
+  }
+  return {totalMap, mesMap};
+}
 function estoqueRowsTodas(){
   const mm = new Map(STATE.materiais.map(m=>[m.codigo,m]));
   const mat = c=> mm.get(c) || {codigo:c, nome:c, categoria:"—", unidade:"", critico:false};
+  const {totalMap, mesMap} = estoqueSaidasMaps();
   return estoqueVisivel().map(e=>{
     const m = mat(e.material);
+    const chave = `${e.obra}_${e.material}`;
     return {
       _raw:e, "Obra":e.obra, "Material":e.material, "Nome":m.nome, "Categoria":m.categoria,
       "Crítico": m.critico?"Sim":"Não",
       "Saldo Atual":e.saldoAtual||0, "Reservado":e.reservado||0, "Disponível": calcDisponivel(e),
       "Mínimo":e.minimo||0, "Endereço":e.endereco||"—",
+      "Saídas (Total)": totalMap.get(chave)||0, "Saídas (Mês)": mesMap.get(chave)||0,
       "Situação": calcSituacaoEstoque(calcDisponivel(e), e.minimo),
       "Ação": e.id,
     };
@@ -1613,7 +1628,7 @@ function estoqueFiltrar(rows){
   });
   if(ESTQ.ordem){
     const k = ESTQ.ordem, d = ESTQ.dir;
-    const numericas = ["Saldo Atual","Reservado","Disponível","Mínimo"];
+    const numericas = ["Saldo Atual","Reservado","Disponível","Mínimo","Saídas (Total)","Saídas (Mês)"];
     const rank = {[SITUACAO_ESTOQUE.ZERO]:0,[SITUACAO_ESTOQUE.BAIXO]:1,[SITUACAO_ESTOQUE.OK]:2};
     out = out.slice().sort((x,y)=>{
       let c;
