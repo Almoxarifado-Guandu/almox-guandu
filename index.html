@@ -1519,6 +1519,9 @@ function wireRetiradaKiosk(){
         responsavel: PROFILE.nome||"Campo", origemOverride:"campo",
       });
       if(ok){ fEnt.reset(); toast("Entrada registrada.","success"); }
+    } catch(e2){
+      console.error("falha ao registrar entrada", e2);
+      toast("Não foi possível registrar a entrada: "+(e2&&e2.message||e2),"error");
     } finally {
       fEnt.dataset.enviando = ""; if(__btn) __btn.disabled = false;
     }
@@ -1548,6 +1551,9 @@ function wireRetiradaKiosk(){
           }
         }
       }
+    } catch(e2){
+      console.error("falha ao registrar retirada", e2);
+      toast("Não foi possível registrar a retirada: "+(e2&&e2.message||e2),"error");
     } finally {
       f.dataset.enviando = ""; if(__btn) __btn.disabled = false;
     }
@@ -1897,18 +1903,16 @@ function programacaoMaterialOptionsHTML(rm, existing){
 }
 function openModalProgramacao(existing){
   const pendingRMs = STATE.requisicoes.filter(r=>!["atendida","cancelada"].includes(r.status));
-  const rmInicial = existing&&existing.rm ? pendingRMs.find(r=>r.numero===existing.rm) : null;
+  const rmInicial = existing&&existing.rm ? STATE.requisicoes.find(r=>r.numero===existing.rm) : null;
   openModal(`
     ${modalHeader(existing? "Editar Atividade Programada" : "Nova Atividade Programada")}
     <form id="form-programacao" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       <div><label class="field-label">Obra</label><select name="obra" id="prog-obra-select" ${rmInicial?'disabled':''}>${obrasAtivas().map(o=>`<option value="${o.codigo}" ${existing&&existing.obra===o.codigo?'selected':''}>${o.codigo} — ${esc(o.nome)}</option>`).join("")}</select></div>
       <div><label class="field-label">Data</label><input type="date" name="data" value="${existing?existing.data:todayISO()}" required></div>
-      <div style="grid-column:span 2"><label class="field-label">Vincular à Requisição (RM) em aberto — opcional</label>
-        <select name="rm" id="prog-rm-select">
-          <option value="">Nenhuma — atividade avulsa</option>
-          ${pendingRMs.map(r=>`<option value="${r.numero}" ${existing&&existing.rm===r.numero?'selected':''}>${r.numero} — ${esc(r.aplicacao||'')} (${r.obra})</option>`).join("")}
-        </select>
-        <div style="font-size:11px;color:var(--text-faint);margin-top:3px">Ao escolher uma RM, a retirada feita a partir desta atividade atualiza o atendimento dela automaticamente.</div>
+      <div style="grid-column:span 2"><label class="field-label">Nº da RM / Controle de Saída — opcional</label>
+        <input name="rm" id="prog-rm-input" value="${existing?esc(existing.rm||''):''}" placeholder="Ex: 6861 ou RM-1306-6861" list="prog-rm-datalist" autocomplete="off">
+        <datalist id="prog-rm-datalist">${pendingRMs.map(r=>`<option value="${r.numero}">${esc(r.aplicacao||'')} (${r.obra})</option>`).join("")}</datalist>
+        <div style="font-size:11px;color:var(--text-faint);margin-top:3px">Digite só o número do controle em papel (ex: 6861 — vira RM-&lt;obra&gt;-6861) ou o código completo de uma RM já aberta. Se o número ainda não existir no sistema, a RM é criada automaticamente como retirada de estoque. Ao vincular, a retirada feita a partir desta atividade atualiza o atendimento dela.</div>
       </div>
       <div style="grid-column:span 2"><label class="field-label">Material</label>
         <select name="material" id="prog-material-select" required data-matbusca><option value="">Selecione…</option>${programacaoMaterialOptionsHTML(rmInicial, existing)}</select>
@@ -1921,12 +1925,17 @@ function openModalProgramacao(existing){
     </form>
   `);
   wireModalClose();
-  const rmSelect = document.getElementById('prog-rm-select');
+  const rmInput = document.getElementById('prog-rm-input');
   const obraSelect = document.getElementById('prog-obra-select');
   const matSelect = document.getElementById('prog-material-select');
   const qtdInput = document.getElementById('prog-qtd-input');
-  rmSelect.onchange = ()=>{
-    const rm = pendingRMs.find(r=>r.numero===rmSelect.value) || null;
+  function normalizaRm(raw, obra){
+    const v = (raw||"").trim();
+    if(!v) return "";
+    if(/^\d+$/.test(v)) return `RM-${obra}-${v.padStart(4,"0")}`;
+    return v.toUpperCase();
+  }
+  function aplicarRm(rm){
     if(rm){ obraSelect.value = rm.obra; obraSelect.disabled = true; }
     else { obraSelect.disabled = false; }
     matSelect.innerHTML = `<option value="">Selecione…</option>${programacaoMaterialOptionsHTML(rm, null)}`;
@@ -1937,7 +1946,12 @@ function openModalProgramacao(existing){
         qtdInput.value = primeiroPendente.qtd - (primeiroPendente.atendido||0);
       }
     }
-  };
+  }
+  rmInput.addEventListener('change', ()=>{
+    const code = normalizaRm(rmInput.value, obraSelect.value);
+    const rm = code? STATE.requisicoes.find(r=>r.numero===code) || null : null;
+    aplicarRm(rm);
+  });
   const fProg = document.getElementById('form-programacao');
   fProg.onsubmit = async(e)=>{
     e.preventDefault();
@@ -1946,15 +1960,36 @@ function openModalProgramacao(existing){
     fProg.dataset.enviando = "1"; if(__btn) __btn.disabled = true;
     try{
       const fd = new FormData(e.target);
+      const obraVal = fd.get('obra');
+      const materialVal = fd.get('material');
+      const qtdVal = Number(fd.get('quantidadePrevista'))||0;
+      let rmFinal = null;
+      const code = normalizaRm(fd.get('rm'), obraVal);
+      if(code){
+        const existeRM = STATE.requisicoes.find(r=>r.numero===code);
+        if(!existeRM){
+          const criarOk = await dbSet("requisicoes", code, {
+            numero: code, obra: obraVal, tipo: "retirada_estoque", abertura: todayISO(),
+            previsao: fd.get('data'), solicitante: fd.get('responsavel')||"—", responsavel: fd.get('responsavel')||"—",
+            aplicacao: fd.get('observacao')||"", status: "aberta",
+            itens: [{material: materialVal, qtd: qtdVal, atendido:0}], pedido: null,
+          });
+          if(!criarOk) return;
+        }
+        rmFinal = code;
+      }
       const id = existing? existing._id : uid("prg");
       const ok = await dbSet("programacao", id, {
-        obra: fd.get('obra'), data: fd.get('data'), material: fd.get('material'),
-        quantidadePrevista: Number(fd.get('quantidadePrevista'))||0,
+        obra: obraVal, data: fd.get('data'), material: materialVal,
+        quantidadePrevista: qtdVal,
         responsavel: fd.get('responsavel')||"", observacao: fd.get('observacao')||"",
-        rm: fd.get('rm')||null,
+        rm: rmFinal,
         concluido: existing? fd.get('concluido')==="on" : false,
       });
       if(ok){ toast(existing?"Atividade atualizada.":"Atividade programada criada.","success"); closeModal(); }
+    } catch(e2){
+      console.error("falha ao criar atividade programada", e2);
+      toast("Não foi possível criar a atividade: "+(e2&&e2.message||e2),"error");
     } finally {
       fProg.dataset.enviando = ""; if(__btn) __btn.disabled = false;
     }
