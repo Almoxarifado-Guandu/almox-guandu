@@ -2042,6 +2042,16 @@ function openModalProgramacao(existing){
             itens: itensNovos.map(it=>({...it, atendido:0})), pedido: null,
           });
           if(!criarOk) return;
+        } else {
+          // RM já existe: acrescenta à lista de itens dela qualquer material novo que ainda não estava lá
+          // (sem mexer nos materiais já existentes, pra não bagunçar o atendido/qtd já registrado).
+          const existentes = new Set((existeRM.itens||[]).map(i=>i.material));
+          const novosParaMerge = itensNovos.filter(it=>!existentes.has(it.material));
+          if(novosParaMerge.length){
+            const itensAtualizados = [...(existeRM.itens||[]), ...novosParaMerge.map(it=>({...it, atendido:0}))];
+            const mergeOk = await dbMerge("requisicoes", code, {itens: itensAtualizados});
+            if(!mergeOk) return;
+          }
         }
         rmFinal = code;
       }
