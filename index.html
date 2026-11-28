@@ -1836,7 +1836,7 @@ function viewMovimentacoes(){
     ${programacaoAdminHTML()}
     <div class="card" style="padding:0">
       <div class="scrollx">
-      <table><thead><tr><th>Data</th><th>Obra</th><th>Tipo</th><th>Material</th><th>Nome</th><th>Qtd</th><th>Lote/NF</th><th>Lote(s) Consumido(s)</th><th>Aplicação</th><th>Fornecedor</th><th>RM</th><th>Responsável</th><th>Origem</th></tr></thead>
+      <table><thead><tr><th>Data</th><th>Obra</th><th>Tipo</th><th>Material</th><th>Nome</th><th>Qtd</th><th>Lote/NF</th><th>Lote(s) Consumido(s)</th><th>Aplicação</th><th>Fornecedor</th><th>RM</th><th>Responsável</th><th>Origem</th>${CAN_EDIT?'<th></th>':''}</tr></thead>
       <tbody>${movs.slice(0,300).map(m=>`<tr>
         <td class="mono">${fmtDateBR(m.data)}</td><td>${m.obra}</td>
         <td>${pill(m.tipo==="entrada"?"Entrada":"Saída", m.tipo==="entrada"?"good":"info")}</td>
@@ -1847,6 +1847,7 @@ function viewMovimentacoes(){
         <td>${m.fornecedor?esc(fornecedorByCode(m.fornecedor).nome):"—"}</td>
         <td class="mono">${m.rm||"—"}</td>
         <td>${esc(m.responsavel)}</td><td>${esc(m.origem)}</td>
+        ${CAN_EDIT?`<td><button class="btn btn-danger btn-sm" data-del-mov="${m._id}" title="Excluir e corrigir estoque">✕</button></td>`:''}
       </tr>`).join("")}</tbody></table>
       </div>
     </div>
@@ -2087,7 +2088,45 @@ function openModalProgramacao(existing){
 }
 function wireMovimentacoes(){
   const b=document.querySelector('[data-action="nova-mov"]'); if(b) b.onclick=()=>openModalMovimentacao();
+  document.querySelectorAll('[data-del-mov]').forEach(el=>el.onclick=()=>excluirMovimentacao(el.dataset.delMov));
   wireProgramacaoAdmin();
+}
+// Exclui uma movimentação e desfaz o efeito dela: devolve a quantidade aos lotes
+// consumidos (ou ao estoque, se não achar o lote) e reverte o atendimento da RM
+// vinculada, se houver. Pensado para corrigir lançamentos de teste/erro — não
+// é um "desfazer" genérico (entradas não são suportadas aqui, ver abaixo).
+async function excluirMovimentacao(id){
+  const m = (STATE.movimentacoes||[]).find(x=>x._id===id);
+  if(!m){ toast("Movimentação não encontrada.","error"); return; }
+  if(m.tipo==="entrada"){
+    toast("Não dá pra excluir uma entrada por aqui — se foi lançada errada, use Ajuste de Inventário para corrigir o saldo.","error");
+    return;
+  }
+  const qtd = Number(m.quantidade)||0;
+  if(!confirm(`Excluir esta saída de ${fmtNum(qtd)} ${esc(materialByCode(m.material).unidade||'')} de ${m.material}${m.rm?` (RM ${m.rm})`:''}?\n\nO estoque e os lotes consumidos voltam ao que eram antes, e o atendimento da RM vinculada é revertido. Use só pra corrigir lançamento de teste/erro — não pode ser desfeito.`)) return;
+  let faltaDevolver = qtd;
+  for(const lc of (m.lotesConsumidos||[])){
+    const loteQtd = Number(lc.qtd)||0;
+    if(!lc.lote || lc.lote.startsWith("(sem lote") || loteQtd<=0) continue;
+    const loteId = `${m.obra}_${m.material}_${lc.lote}`.replace(/[^A-Za-z0-9_-]/g,"_");
+    const lote = (STATE.lotes||[]).find(l=>l._id===loteId) || (STATE.lotes||[]).find(l=>l.obra===m.obra && l.material===m.material && l.lote===lc.lote);
+    if(lote){ await dbMerge("lotes", lote._id, {quantidade: Number(lote.quantidade||0) + loteQtd}); faltaDevolver -= loteQtd; }
+  }
+  const estId = `${m.obra}_${m.material}`;
+  const est = estoqueOf(m.obra, m.material);
+  await dbMerge("estoque", estId, {saldoAtual: (est? Number(est.saldoAtual||0) : 0) + qtd});
+  if(m.rm){
+    const rm = (STATE.requisicoes||[]).find(r=>r.numero===m.rm);
+    if(rm && rm.status!=="cancelada"){
+      const itens = (rm.itens||[]).map(it=> it.material===m.material ? {...it, atendido: Math.max(0, Number(it.atendido||0) - qtd)} : it);
+      const algumAtendido = itens.some(it=>Number(it.atendido||0)>0);
+      const todosCompletos = itens.every(it=>Number(it.atendido||0) >= Number(it.qtd||0));
+      const novoStatus = todosCompletos ? "atendida" : (algumAtendido ? "parcial" : "aberta");
+      await dbMerge("requisicoes", rm.numero, {itens, status: novoStatus});
+    }
+  }
+  const ok = await dbDelete("movimentacoes", id);
+  if(ok) toast("Movimentação excluída e estoque corrigido.","success");
 }
 
 /* ============================================================
