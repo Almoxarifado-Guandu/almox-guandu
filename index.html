@@ -1712,21 +1712,29 @@ function wireEstoqueOperacional(){
 /* ============================================================
    VIEW: REQUISIÇÕES (RM) — operacional
    ============================================================ */
+const RMF = { tipo:"", status:"" };
+function rmFiltroPill(label, cor, ativo, attrs){
+  return `<button type="button" class="pill" data-rm-filtro ${attrs} style="background:var(--${cor}-soft);color:var(--${cor});cursor:pointer;border:2px solid ${ativo?`var(--${cor})`:'transparent'};font:inherit" title="Clique para filtrar">${label}</button>`;
+}
 function viewRMOperacional(){
-  const rms = requisicoesVisiveis().sort((a,b)=>b.abertura.localeCompare(a.abertura));
+  const todas = requisicoesVisiveis().sort((a,b)=>b.abertura.localeCompare(a.abertura));
+  const rms = todas.filter(r=> (!RMF.tipo || r.tipo===RMF.tipo) && (!RMF.status || r.status===RMF.status) );
+  const filtrando = RMF.tipo || RMF.status;
   return `
   <div class="fade-in" style="display:flex;flex-direction:column;gap:14px">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
       <h2 class="display" style="margin:0;font-size:16px">Requisições de Materiais (RM)</h2>
       <button class="btn btn-primary btn-sm" data-action="nova-rm">+ Nova Requisição</button>
     </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <div class="pill" style="background:var(--info-soft);color:var(--info)">Retirada de Estoque: ${rms.filter(r=>r.tipo==='retirada_estoque').length}</div>
-      <div class="pill" style="background:var(--warn-soft);color:var(--warn)">Solicitação de Compra: ${rms.filter(r=>r.tipo==='compra').length}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      ${rmFiltroPill(`Retirada de Estoque: ${todas.filter(r=>r.tipo==='retirada_estoque').length}`, 'info', RMF.tipo==='retirada_estoque', 'data-rm-tipo="retirada_estoque"')}
+      ${rmFiltroPill(`Solicitação de Compra: ${todas.filter(r=>r.tipo==='compra').length}`, 'warn', RMF.tipo==='compra', 'data-rm-tipo="compra"')}
     </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
-      ${RM_STATUS.map(s=>`<div class="pill" style="background:var(--${s.color}-soft);color:var(--${s.color})">${s.label}: ${rms.filter(r=>r.status===s.id).length}</div>`).join("")}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      ${RM_STATUS.map(s=>rmFiltroPill(`${s.label}: ${todas.filter(r=>r.status===s.id).length}`, s.color, RMF.status===s.id, `data-rm-status="${s.id}"`)).join("")}
+      ${filtrando? `<button type="button" class="btn btn-ghost btn-sm" data-rm-limpar-filtro>✕ Limpar filtro</button>` : ""}
     </div>
+    ${filtrando? `<div style="font-size:12px;color:var(--text-faint)">Mostrando ${rms.length} de ${todas.length} requisições</div>` : ""}
     <div class="card" style="padding:0">
       <div class="scrollx">
       <table><thead><tr>
@@ -1751,6 +1759,9 @@ function viewRMOperacional(){
 function wireRMOperacional(){
   const b = document.querySelector('[data-action="nova-rm"]'); if(b) b.onclick=()=>openModalRM();
   document.querySelectorAll('[data-abrir-rm]').forEach(el=>el.onclick=()=>openModalRM(el.dataset.abrirRm));
+  document.querySelectorAll('[data-rm-tipo]').forEach(el=>el.onclick=()=>{ RMF.tipo = RMF.tipo===el.dataset.rmTipo ? "" : el.dataset.rmTipo; render(); });
+  document.querySelectorAll('[data-rm-status]').forEach(el=>el.onclick=()=>{ RMF.status = RMF.status===el.dataset.rmStatus ? "" : el.dataset.rmStatus; render(); });
+  const limpar = document.querySelector('[data-rm-limpar-filtro]'); if(limpar) limpar.onclick=()=>{ RMF.tipo=""; RMF.status=""; render(); };
 }
 
 /* ============================================================
