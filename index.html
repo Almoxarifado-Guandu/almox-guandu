@@ -2095,6 +2095,21 @@ function wireMovimentacoes(){
 // consumidos (ou ao estoque, se não achar o lote) e reverte o atendimento da RM
 // vinculada, se houver. Pensado para corrigir lançamentos de teste/erro — não
 // é um "desfazer" genérico (entradas não são suportadas aqui, ver abaixo).
+// Devolve ao estoque/lotes o efeito de uma saída (sem mexer na RM nem apagar a movimentação).
+// Reaproveitado tanto pelo "Excluir" de Movimentações quanto pela exclusão de RM.
+async function reverterEstoqueDeSaida(m){
+  const qtd = Number(m.quantidade)||0;
+  for(const lc of (m.lotesConsumidos||[])){
+    const loteQtd = Number(lc.qtd)||0;
+    if(!lc.lote || lc.lote.startsWith("(sem lote") || loteQtd<=0) continue;
+    const loteId = `${m.obra}_${m.material}_${lc.lote}`.replace(/[^A-Za-z0-9_-]/g,"_");
+    const lote = (STATE.lotes||[]).find(l=>l._id===loteId) || (STATE.lotes||[]).find(l=>l.obra===m.obra && l.material===m.material && l.lote===lc.lote);
+    if(lote){ await dbMerge("lotes", lote._id, {quantidade: Number(lote.quantidade||0) + loteQtd}); }
+  }
+  const estId = `${m.obra}_${m.material}`;
+  const est = estoqueOf(m.obra, m.material);
+  await dbMerge("estoque", estId, {saldoAtual: (est? Number(est.saldoAtual||0) : 0) + qtd});
+}
 async function excluirMovimentacao(id){
   const m = (STATE.movimentacoes||[]).find(x=>x._id===id);
   if(!m){ toast("Movimentação não encontrada.","error"); return; }
@@ -2104,17 +2119,7 @@ async function excluirMovimentacao(id){
   }
   const qtd = Number(m.quantidade)||0;
   if(!confirm(`Excluir esta saída de ${fmtNum(qtd)} ${esc(materialByCode(m.material).unidade||'')} de ${m.material}${m.rm?` (RM ${m.rm})`:''}?\n\nO estoque e os lotes consumidos voltam ao que eram antes, e o atendimento da RM vinculada é revertido. Use só pra corrigir lançamento de teste/erro — não pode ser desfeito.`)) return;
-  let faltaDevolver = qtd;
-  for(const lc of (m.lotesConsumidos||[])){
-    const loteQtd = Number(lc.qtd)||0;
-    if(!lc.lote || lc.lote.startsWith("(sem lote") || loteQtd<=0) continue;
-    const loteId = `${m.obra}_${m.material}_${lc.lote}`.replace(/[^A-Za-z0-9_-]/g,"_");
-    const lote = (STATE.lotes||[]).find(l=>l._id===loteId) || (STATE.lotes||[]).find(l=>l.obra===m.obra && l.material===m.material && l.lote===lc.lote);
-    if(lote){ await dbMerge("lotes", lote._id, {quantidade: Number(lote.quantidade||0) + loteQtd}); faltaDevolver -= loteQtd; }
-  }
-  const estId = `${m.obra}_${m.material}`;
-  const est = estoqueOf(m.obra, m.material);
-  await dbMerge("estoque", estId, {saldoAtual: (est? Number(est.saldoAtual||0) : 0) + qtd});
+  await reverterEstoqueDeSaida(m);
   if(m.rm){
     const rm = (STATE.requisicoes||[]).find(r=>r.numero===m.rm);
     if(rm && rm.status!=="cancelada"){
@@ -2718,8 +2723,12 @@ function openModalRM(numero){
           <option value="retirada_estoque" ${rm&&rm.tipo==='retirada_estoque'?'selected':''}>Retirada de Estoque — material já está no almoxarifado</option>
           <option value="compra" ${!rm||rm.tipo==='compra'?'selected':''}>Solicitação de Compra — precisa comprar de fornecedor</option>
         </select>
-        ${!rm?`<div style="font-size:11px;color:var(--text-faint);margin-top:3px">Retirada de Estoque já sai do almoxarifado na hora e fecha a RM automaticamente. Solicitação de Compra segue o fluxo de status até a entrega.</div>`:""}
+        ${!rm?`<div style="font-size:11px;color:var(--text-faint);margin-top:3px">Retirada de Estoque já sai do almoxarifado na hora e fecha a RM automaticamente (a não ser que desmarque "Retirar agora" abaixo). Solicitação de Compra segue o fluxo de status até a entrega.</div>`:""}
       </div>
+      ${!rm?`<div style="grid-column:span 2;display:flex;align-items:center;gap:8px" id="rm-retirar-agora-wrap">
+        <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer"><input type="checkbox" name="retirar_agora" id="rm-retirar-agora" checked style="width:auto"> Retirar agora (lança a saída do estoque e já fecha a RM como Atendida)</label>
+      </div>
+      <div style="grid-column:span 2;font-size:11px;color:var(--text-faint);margin-top:-6px" id="rm-retirar-agora-hint">Desmarque se é só o registro do pedido/papel — a RM fica "Aberta" e a saída de estoque é lançada depois (pela Programação/kiosk ou manualmente em Movimentações).</div>`:""}
       <div><label class="field-label">Obra</label><select name="obra" ${rm?'disabled':''}>${obrasAtivas().map(o=>`<option value="${o.codigo}" ${rm&&rm.obra===o.codigo?'selected':''}>${o.codigo}</option>`).join("")}</select></div>
       ${rm? "" : `
       <div style="grid-column:span 2">
@@ -2750,6 +2759,16 @@ function openModalRM(numero){
   `);
   wireModalClose();
   if(!rm){
+    const tipoSelectRM = document.querySelector('[name="tipo"]');
+    const retirarWrap = document.getElementById('rm-retirar-agora-wrap');
+    const retirarHint = document.getElementById('rm-retirar-agora-hint');
+    function atualizarVisibilidadeRetirar(){
+      const mostra = tipoSelectRM.value === 'retirada_estoque';
+      if(retirarWrap) retirarWrap.style.display = mostra ? 'flex' : 'none';
+      if(retirarHint) retirarHint.style.display = mostra ? 'block' : 'none';
+    }
+    tipoSelectRM.addEventListener('change', atualizarVisibilidadeRetirar);
+    atualizarVisibilidadeRetirar();
     const numeroInput = document.getElementById('rm-numero-input');
     const numeroStatus = document.getElementById('rm-numero-status');
     const numeroStatusPadrao = numeroStatus.innerHTML;
@@ -2781,12 +2800,17 @@ function openModalRM(numero){
     document.querySelectorAll('[data-change-status]').forEach(el=>el.onclick=async()=>{ await mudarStatusRM(rm, el.dataset.changeStatus); closeModal(); });
     const delBtn = document.getElementById('del-rm');
     if(delBtn) delBtn.onclick = async()=>{
-      if(!confirm(`Excluir a requisição ${rm.numero}? Isso remove a RM da lista (as movimentações de estoque já feitas a partir dela permanecem no histórico, só perdem o vínculo). Essa ação não pode ser desfeita.`)) return;
+      const saidasVinculadas = (STATE.movimentacoes||[]).filter(m=>m.rm===rm.numero && m.tipo==='saida');
+      const avisoSaidas = saidasVinculadas.length
+        ? `\n\nEssa RM tem ${saidasVinculadas.length} saída(s) de estoque lançada(s) a partir dela — o estoque e os lotes consumidos vão voltar ao que eram antes, e essas movimentações também serão apagadas do histórico.`
+        : "";
+      if(!confirm(`Excluir a requisição ${rm.numero}?${avisoSaidas}\n\nEssa ação não pode ser desfeita.`)) return;
       delBtn.disabled = true;
+      for(const m of saidasVinculadas){ await reverterEstoqueDeSaida(m); await dbDelete("movimentacoes", m._id); }
       const vinculadas = (STATE.programacao||[]).filter(p=>p.rm===rm.numero);
       for(const p of vinculadas){ await dbMerge("programacao", p._id, {rm:null}); }
       const ok = await dbDelete("requisicoes", rm.numero);
-      if(ok){ toast("Requisição excluída.","success"); closeModal(); }
+      if(ok){ toast(saidasVinculadas.length?"Requisição excluída e estoque das saídas revertido.":"Requisição excluída.","success"); closeModal(); }
       else { delBtn.disabled = false; }
     };
   }
@@ -2814,12 +2838,14 @@ function openModalRM(numero){
           return;
         }
       }
+      const retirarAgora = rm ? false : (fd.get('retirar_agora')==='on');
       const data = { numero, obra, tipo, abertura: fd.get('abertura')||todayISO(), previsao: fd.get('previsao'), solicitante: fd.get('solicitante'), responsavel: fd.get('responsavel')||"—", aplicacao: fd.get('aplicacao'), status: rm? rm.status : "aberta", itens, pedido: rm? rm.pedido : null };
       const ok = await dbSet("requisicoes", numero, data);
       if(ok){
-        // Retirada de Estoque: o material já está no almoxarifado, então a saída e o fechamento
-        // da RM acontecem na hora — igual ao formulário de papel "Controle de Saída de Materiais".
-        if(!rm && tipo==='retirada_estoque'){
+        // Retirada de Estoque + "Retirar agora" marcado: o material já está no almoxarifado, então a
+        // saída e o fechamento da RM acontecem na hora — igual ao formulário de papel "Controle de Saída
+        // de Materiais". Desmarcando, a RM fica só registrada ("Aberta") pra ser retirada depois.
+        if(!rm && tipo==='retirada_estoque' && retirarAgora){
           for(const it of itens){
             await registrarMovimentacao({obra, material:it.material, tipo:'saida', quantidade:it.qtd, responsavel:data.responsavel, aplicacao:data.aplicacao, rm:numero, observacao:"Retirada de estoque — RM "+numero});
           }
