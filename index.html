@@ -81,7 +81,12 @@
   .mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums;}
   ::-webkit-scrollbar{height:10px;width:10px}
   ::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:6px}
-  .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);}
+  /* min-width:0 em .card/.fade-in: ambos quase sempre são filhos de um flex
+     container (coluna). Por padrão um item flex nunca encolhe além do
+     tamanho do seu próprio conteúdo ("min-width:auto" implícito) — então uma
+     tabela larga (nowrap) dentro deles empurrava a página inteira pra fora
+     da tela, em vez de rolar só por dentro do .scrollx como devia. */
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);min-width:0;}
   .btn{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:var(--radius);font-weight:600;font-size:13px;border:1px solid transparent;cursor:pointer;transition:background-color .12s,border-color .12s;white-space:nowrap;}
   .btn:active{transform:translateY(1px)}
   .btn-primary{background:var(--accent);color:var(--accent-ink);}
@@ -118,7 +123,7 @@
   .modal-backdrop{position:fixed;inset:0;background:rgba(14,23,22,.55);display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;overflow-y:auto;z-index:100}
   .kpi-num{font-family:var(--font-mono);font-weight:700;letter-spacing:-.01em}
   .scrollx{overflow-x:auto}
-  .fade-in{animation:fadeIn .18s ease}
+  .fade-in{animation:fadeIn .18s ease;min-width:0}
   @keyframes fadeIn{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
   .toast{background:var(--text);color:var(--bg);border-radius:var(--radius);padding:10px 14px;font-size:13px;display:flex;gap:8px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.25)}
   .skel{background:linear-gradient(90deg,var(--surface-2) 25%,var(--border) 37%,var(--surface-2) 63%);background-size:400% 100%;animation:skel 1.4s ease infinite;border-radius:6px}
@@ -1777,7 +1782,7 @@ function rmItensResumoHTML(r){
   if(!lista.length) return `<span style="color:var(--text-faint)">—</span>`;
   const textoCompleto = lista.map(i=>`${i.material} (${i.atendido||0}/${i.qtd})`).join(", ");
   return `<div style="max-width:260px;display:flex;flex-direction:column;gap:5px">
-    <div class="clamp-2" style="font-size:12.5px;line-height:1.4" title="${esc(textoCompleto)}">${esc(textoCompleto)}</div>
+    <div class="clamp-2" style="font-size:12.5px;line-height:1.4;overflow-wrap:anywhere" title="${esc(textoCompleto)}">${esc(textoCompleto)}</div>
     <div style="display:flex;align-items:center;gap:8px">
       <span class="pill" style="background:var(--surface-2);color:var(--text-dim);border-color:var(--border)">${lista.length} ${lista.length===1?'item':'itens'}</span>
       <button type="button" class="btn-link-sm" data-ver-itens="${esc(r.numero)}">Ver materiais</button>
@@ -1831,7 +1836,8 @@ function viewRMOperacional(){
         <td class="mono">${esc(r.numero)}</td>
         <td>${r.tipo==='retirada_estoque'?pill('Retirada','info'):pill('Compra','warn')}</td>
         <td>${esc(r.obra)}</td><td class="mono">${fmtDateBR(r.abertura)}</td><td class="mono">${fmtDateBR(r.previsao)}</td>
-        <td>${esc(r.solicitante)}</td><td>${esc(r.responsavel)}</td><td>${esc(r.aplicacao)}</td>
+        <td>${esc(r.solicitante)}</td><td>${esc(r.responsavel)}</td>
+        <td style="width:180px;max-width:220px;white-space:normal;overflow-wrap:anywhere">${esc(r.aplicacao)}</td>
         <td style="max-width:260px">${rmItensResumoHTML(r)}</td>
         <td>${esc(rmPedidosDoItens(r).join(", ")||r.pedido||"—")}</td>
         <td>${pill(rmStatusCfg(r.status).label, rmStatusCfg(r.status).color)}</td>
@@ -1896,18 +1902,19 @@ function viewMovimentacoes(){
     ${programacaoAdminHTML()}
     <div class="card" style="padding:0">
       <div class="scrollx">
-      <table><thead><tr><th>Data</th><th>Obra</th><th>Tipo</th><th>Material</th><th>Nome</th><th>Qtd</th><th>Lote/NF</th><th>Lote(s) Consumido(s)</th><th>Aplicação</th><th>Fornecedor</th><th>RM</th><th>Responsável</th><th>Origem</th>${CAN_EDIT?'<th></th>':''}</tr></thead>
+      <table><thead><tr><th>Data</th><th>Obra</th><th>Tipo</th><th>Material</th><th>Nome</th><th>Qtd</th><th>Lote/NF</th><th>Lote(s) Consumido(s)</th><th>Aplicação</th><th>Fornecedor</th><th>RM</th><th>Responsável</th><th${CAN_EDIT?'':' class="col-presa"'}>Origem</th>${CAN_EDIT?'<th class="col-presa"></th>':''}</tr></thead>
       <tbody>${movs.slice(0,300).map(m=>`<tr>
         <td class="mono">${fmtDateBR(m.data)}</td><td>${esc(m.obra)}</td>
         <td>${pill(m.tipo==="entrada"?"Entrada":"Saída", m.tipo==="entrada"?"good":"info")}</td>
-        <td class="mono">${esc(m.material)}</td><td>${esc(materialByCode(m.material).nome)}</td>
+        <td class="mono">${esc(m.material)}</td>
+        <td style="width:160px;max-width:200px;white-space:normal;overflow-wrap:anywhere">${esc(materialByCode(m.material).nome)}</td>
         <td class="mono">${fmtNum(m.quantidade)}</td><td>${esc(m.lote)||"—"}</td>
-        <td style="max-width:220px;white-space:normal">${(m.lotesConsumidos||[]).map(lc=>`${esc(lc.lote)} (${fmtNum(lc.qtd)})`).join(", ")||"—"}</td>
-        <td>${esc(m.aplicacao||"—")}</td>
-        <td>${m.fornecedor?esc(fornecedorByCode(m.fornecedor).nome):"—"}</td>
+        <td style="max-width:220px;white-space:normal;overflow-wrap:anywhere">${(m.lotesConsumidos||[]).map(lc=>`${esc(lc.lote)} (${fmtNum(lc.qtd)})`).join(", ")||"—"}</td>
+        <td style="width:160px;max-width:200px;white-space:normal;overflow-wrap:anywhere">${esc(m.aplicacao||"—")}</td>
+        <td style="width:150px;max-width:190px;white-space:normal;overflow-wrap:anywhere">${m.fornecedor?esc(fornecedorByCode(m.fornecedor).nome):"—"}</td>
         <td class="mono">${esc(m.rm)||"—"}</td>
-        <td>${esc(m.responsavel)}</td><td>${esc(m.origem)}</td>
-        ${CAN_EDIT?`<td><button class="btn btn-danger btn-sm" data-del-mov="${m._id}" title="Excluir e corrigir estoque">✕</button></td>`:''}
+        <td>${esc(m.responsavel)}</td><td${CAN_EDIT?'':' class="col-presa"'}>${esc(m.origem)}</td>
+        ${CAN_EDIT?`<td class="col-presa"><button class="btn btn-danger btn-sm" data-del-mov="${m._id}" title="Excluir e corrigir estoque">✕</button></td>`:''}
       </tr>`).join("")}</tbody></table>
       </div>
     </div>
