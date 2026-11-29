@@ -1764,6 +1764,23 @@ const RMF = { tipo:"", status:"" };
 function rmFiltroPill(label, cor, ativo, attrs){
   return `<button type="button" class="pill" data-rm-filtro ${attrs} style="background:var(--${cor}-soft);color:var(--${cor});cursor:pointer;border:2px solid ${ativo?`var(--${cor})`:'transparent'};font:inherit" title="Clique para filtrar">${label}</button>`;
 }
+// Lista completa de itens de uma RM pode ter muitos materiais — exibir tudo
+// direto na célula da tabela deixa a linha daquela RM bem mais alta que as
+// outras (quebra de texto livre, sem limite), o que quebra o alinhamento
+// visual da tabela inteira. Aqui resumimos pros 2 primeiros + um contador;
+// a lista completa fica disponível no hover (title) e no botão "Abrir".
+function rmItensResumoHTML(itens){
+  const lista = itens||[];
+  if(!lista.length) return `<span style="color:var(--text-faint)">—</span>`;
+  const linha = i=>`${i.material} (${i.atendido||0}/${i.qtd})`;
+  const primeiros = lista.slice(0,2).map(linha).join(", ");
+  const resto = lista.length-2;
+  const tituloCompleto = lista.map(linha).join("\n");
+  return `<div style="display:flex;align-items:center;gap:6px;max-width:240px" title="${esc(tituloCompleto)}">
+    <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(primeiros)}</span>
+    ${resto>0? `<span class="pill" style="background:var(--surface-2);color:var(--text-dim);border-color:var(--border);flex:none">+${resto}</span>` : ""}
+  </div>`;
+}
 function viewRMOperacional(){
   const todas = requisicoesVisiveis().sort((a,b)=>b.abertura.localeCompare(a.abertura));
   const rms = todas.filter(r=> (!RMF.tipo || r.tipo===RMF.tipo) && (!RMF.status || r.status===RMF.status) );
@@ -1793,7 +1810,7 @@ function viewRMOperacional(){
         <td>${r.tipo==='retirada_estoque'?pill('Retirada','info'):pill('Compra','warn')}</td>
         <td>${esc(r.obra)}</td><td class="mono">${fmtDateBR(r.abertura)}</td><td class="mono">${fmtDateBR(r.previsao)}</td>
         <td>${esc(r.solicitante)}</td><td>${esc(r.responsavel)}</td><td>${esc(r.aplicacao)}</td>
-        <td style="max-width:220px;white-space:normal">${(r.itens||[]).map(i=>`${esc(i.material)} (${i.atendido||0}/${i.qtd})`).join(", ")}</td>
+        <td style="max-width:240px">${rmItensResumoHTML(r.itens)}</td>
         <td>${esc(rmPedidosDoItens(r).join(", ")||r.pedido||"—")}</td>
         <td>${pill(rmStatusCfg(r.status).label, rmStatusCfg(r.status).color)}</td>
         <td>${rmAtrasoDias(r)>0? `<span style="color:var(--bad);font-weight:700">${rmAtrasoDias(r)}d</span>` : "0"}</td>
