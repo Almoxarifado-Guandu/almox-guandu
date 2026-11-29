@@ -35,8 +35,8 @@
     --bad:#a8431f; --bad-soft:#f2ded3;
     --info:#355a73; --info-soft:#e2e9ee;
     --shadow: 0 1px 0 rgba(19,36,42,.04);
-    --radius: 3px;
-    --radius-lg: 4px;
+    --radius: 9px;
+    --radius-lg: 12px;
     --font-display:'IBM Plex Sans Condensed',system-ui,sans-serif;
     --font-body:'IBM Plex Sans',system-ui,sans-serif;
     --font-mono:'IBM Plex Mono',ui-monospace,monospace;
@@ -91,6 +91,11 @@
   .btn-danger{background:var(--surface);color:var(--bad);border-color:var(--bad)}
   .btn-danger:hover{background:var(--bad-soft)}
   .btn-sm{padding:5px 10px;font-size:12px}
+  .btn-link-sm{background:none;border:none;padding:0;cursor:pointer;font-size:11.5px;font-weight:600;color:var(--text-faint);text-decoration:underline;text-underline-offset:2px}
+  .btn-link-sm:hover{color:var(--accent)}
+  .modal-close-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;flex:none;border-radius:50%;border:1px solid var(--border);background:var(--surface);color:var(--text-dim);font-size:13px;line-height:1;cursor:pointer;transition:background-color .12s,border-color .12s,color .12s}
+  .modal-close-btn:hover{background:var(--bad-soft);border-color:var(--bad);color:var(--bad)}
+  .modal-close-btn:active{transform:translateY(1px)}
   input,select,textarea{background:var(--surface);border:1px solid var(--border-strong);color:var(--text);border-radius:var(--radius);padding:7px 10px;font-size:13px;font-family:inherit;width:100%}
   input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:1px}
   label.field-label{font-size:11px;font-weight:600;color:var(--text-dim);letter-spacing:.02em;display:block;margin-bottom:4px}
@@ -98,7 +103,10 @@
   th{text-align:left;font-size:11px;letter-spacing:.02em;color:var(--text-dim);font-weight:700;padding:9px 12px;border-bottom:2px solid var(--border-strong);white-space:nowrap;cursor:pointer;user-select:none;background:var(--surface-2);position:sticky;top:0}
   td{padding:9px 12px;border-bottom:1px solid var(--border);white-space:nowrap;font-variant-numeric:tabular-nums}
   tr:hover td{background:var(--surface-2)}
-  .pill{display:inline-flex;align-items:center;gap:6px;padding:3px 9px 3px 7px;border-radius:var(--radius);font-size:11.5px;font-weight:700;white-space:nowrap;border:1px solid currentColor}
+  .col-presa{position:sticky;right:0;background:var(--surface);box-shadow:-6px 0 10px -6px rgba(19,36,42,.2)}
+  th.col-presa{background:var(--surface-2);z-index:2}
+  tr:hover td.col-presa{background:var(--surface-2)}
+  .pill{display:inline-flex;align-items:center;gap:6px;padding:3px 9px 3px 7px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap;border:1px solid currentColor}
   .dot{width:7px;height:7px;border-radius:1px;display:inline-block;transform:rotate(45deg)}
   .tab-btn{padding:9px 14px;border-radius:var(--radius);font-size:13px;font-weight:600;color:var(--text-dim);cursor:pointer;white-space:nowrap;border:1px solid transparent}
   .tab-btn.active{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
@@ -112,13 +120,13 @@
   .fade-in{animation:fadeIn .18s ease}
   @keyframes fadeIn{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
   .toast{background:var(--text);color:var(--bg);border-radius:var(--radius);padding:10px 14px;font-size:13px;display:flex;gap:8px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.25)}
-  .skel{background:linear-gradient(90deg,var(--surface-2) 25%,var(--border) 37%,var(--surface-2) 63%);background-size:400% 100%;animation:skel 1.4s ease infinite;border-radius:3px}
+  .skel{background:linear-gradient(90deg,var(--surface-2) 25%,var(--border) 37%,var(--surface-2) 63%);background-size:400% 100%;animation:skel 1.4s ease infinite;border-radius:6px}
   @keyframes skel{0%{background-position:100% 50%}100%{background-position:0 50%}}
   /* ---- Placa de identificação (header) ---- */
   .nameplate{position:relative;background:var(--accent-dim);color:#fff;}
   .nameplate::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;
     background:repeating-linear-gradient(90deg,#f2b43a 0 18px,var(--accent-dim) 18px 36px);opacity:.9}
-  .nameplate-mark{width:30px;height:30px;border-radius:3px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.35);display:flex;align-items:center;justify-content:center;flex:none}
+  .nameplate-mark{width:30px;height:30px;border-radius:9px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.35);display:flex;align-items:center;justify-content:center;flex:none}
   /* ---- Indicador tipo instrumento (KPI) ---- */
   .gauge{background:var(--surface);border:1px solid var(--border);border-left:5px solid var(--gauge-c, var(--accent));border-radius:var(--radius);padding:12px 14px 13px;position:relative}
   .gauge .g-label{font-size:10.5px;color:var(--text-dim);font-weight:700;letter-spacing:.03em}
@@ -173,7 +181,7 @@ if(!window.supabase){
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 let USERC=null, DOWNLOADSC=null, CAN_EDIT=false, CAP_READY=false;
-let AUTH_READY=false, SESSION=null, PROFILE=null;
+let AUTH_READY=false, SESSION=null, PROFILE=null, RECOVERY_MODE=false;
 
 const COL_PK = {
   obras:"codigo", fornecedores:"codigo", materiais:"codigo", estoque:"id", lotes:"id",
@@ -278,12 +286,20 @@ async function initAuth(){
     boot();
     sb.auth.onAuthStateChange(async (event, newSession)=>{
       try{
+        if(event==="PASSWORD_RECOVERY"){
+          // Usuário clicou no link de "esqueci minha senha": sessão temporária
+          // só pra definir a nova senha, não entra no fluxo normal de login.
+          RECOVERY_MODE = true;
+          SESSION = newSession||null;
+          render();
+          return;
+        }
         SESSION = newSession||null;
-        if(SESSION){
+        if(SESSION && !RECOVERY_MODE){
           await carregarPerfil(SESSION.user.id);
           if(!booted){ booted=true; await startSubscriptions(); }
-        } else {
-          PROFILE=null; booted=false;
+        } else if(!SESSION){
+          PROFILE=null; booted=false; RECOVERY_MODE=false;
           UNSUBS.forEach(u=>{try{u()}catch(e){}}); UNSUBS=[];
           Object.keys(STATE.loaded).forEach(k=>STATE.loaded[k]=false);
         }
@@ -826,6 +842,7 @@ function render(){
   const appEl = document.getElementById('app');
   if(appEl) appEl.dataset.hasContent = "1";
   if(!AUTH_READY){ if(appEl) appEl.innerHTML = skeletonHTML(); return; }
+  if(RECOVERY_MODE){ return renderResetPassword(); }
   if(!SESSION){ return renderLogin(); }
   if(!PROFILE){ if(appEl) appEl.innerHTML = skeletonHTML(); return; }
   if(PROFILE.role==="campo"){ return renderKiosk(); }
@@ -837,23 +854,23 @@ function renderLogin(){
   app.innerHTML = `
   <div style="min-height:100%;display:flex;align-items:center;justify-content:center;padding:20px">
     <div class="fade-in" style="width:100%;max-width:380px">
-      <div class="nameplate" style="border-radius:3px 3px 0 0;padding:18px 24px 20px;display:flex;align-items:center;gap:11px">
+      <div class="nameplate" style="border-radius:var(--radius-lg) var(--radius-lg) 0 0;padding:18px 24px 20px;display:flex;align-items:center;gap:11px">
         <div class="nameplate-mark" style="width:36px;height:36px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M4 20V9L12 4L20 9V20H15V14H9V20H4Z" fill="#fff"/></svg></div>
         <div>
           <div class="display" style="font-weight:700;font-size:17px;color:#fff;letter-spacing:.02em">ALMOXARIFADO GUANDU</div>
           <div style="font-size:11px;color:rgba(255,255,255,.65)">ETA Guandu Filtros · Obras 1306 / 1344</div>
         </div>
       </div>
-      <div class="card" style="border-top:none;border-radius:0 0 3px 3px;padding:24px">
+      <div class="card" style="border-top:none;border-radius:0 0 var(--radius-lg) var(--radius-lg);padding:24px">
         <form id="form-login" style="display:flex;flex-direction:column;gap:12px">
           <div><label class="field-label">E-mail</label><input type="email" name="email" required autocomplete="username"></div>
           <div><label class="field-label">Senha</label><input type="password" name="password" required autocomplete="current-password"></div>
           <div id="login-error" style="font-size:12.5px;color:var(--bad);display:none"></div>
           <button type="submit" class="btn btn-primary" style="justify-content:center;margin-top:4px">Entrar</button>
         </form>
+        <div style="text-align:right;margin-top:2px"><button type="button" id="btn-esqueci-senha" class="btn-link-sm">Esqueci minha senha</button></div>
         <div style="font-size:11.5px;color:var(--text-faint);margin-top:16px;border-top:1px solid var(--border);padding-top:12px">Acesso por convite — peça ao administrador para criar seu usuário.</div>
-        <div style="font-size:10px;color:var(--text-faint);margin-top:10px;word-break:break-all">Projeto: ${esc(SUPABASE_URL)}</div>
-        <button type="button" id="btn-force-reset-login" style="font-size:10px;color:var(--text-faint);background:none;border:none;text-decoration:underline;cursor:pointer;margin-top:6px;padding:0">Limpar sessão/cache e recarregar</button>
+        <button type="button" id="btn-force-reset-login" class="btn-link-sm" style="margin-top:6px">Limpar sessão/cache e recarregar</button>
       </div>
     </div>
   </div>`;
@@ -872,6 +889,82 @@ function renderLogin(){
     try{ localStorage.clear(); }catch(e){}
     try{ sessionStorage.clear(); }catch(e){}
     location.reload();
+  };
+  const be = document.getElementById('btn-esqueci-senha');
+  if(be) be.onclick = ()=> openModalEsqueciSenha(document.querySelector('[name="email"]').value||"");
+}
+// Fluxo de recuperação de senha: usuário informa o e-mail, recebe um link do
+// Supabase Auth, clica e volta pro site em modo "definir nova senha"
+// (ver onAuthStateChange com evento PASSWORD_RECOVERY e renderResetPassword()).
+function openModalEsqueciSenha(emailInicial){
+  openModal(`
+    ${modalHeader("Esqueci minha senha")}
+    <div style="font-size:12.5px;color:var(--text-dim);margin-bottom:12px">Informe seu e-mail de acesso. Vamos enviar um link pra você definir uma senha nova — não precisa pedir pro administrador.</div>
+    <form id="form-esqueci-senha" style="display:flex;flex-direction:column;gap:10px">
+      <div><label class="field-label">E-mail</label><input type="email" name="email" required value="${esc(emailInicial)}"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px"><button type="button" class="btn btn-ghost" data-close-modal>Cancelar</button><button type="submit" class="btn btn-primary">Enviar link</button></div>
+    </form>
+  `);
+  wireModalClose();
+  const fEsq = document.getElementById('form-esqueci-senha');
+  fEsq.onsubmit = async(e)=>{
+    e.preventDefault();
+    if(fEsq.dataset.enviando==="1") return;
+    const __btn = fEsq.querySelector('[type="submit"]');
+    fEsq.dataset.enviando = "1"; if(__btn) __btn.disabled = true;
+    try{
+      const fd = new FormData(e.target);
+      const email = (fd.get('email')||"").trim();
+      const redirectTo = location.href.split('#')[0].split('?')[0];
+      const { error } = await sb.auth.resetPasswordForEmail(email, {redirectTo});
+      if(error){ toast("Não foi possível enviar o link: "+(error.message||error),"error"); return; }
+      toast("Se esse e-mail estiver cadastrado, um link pra redefinir a senha foi enviado.","success");
+      closeModal();
+    } finally {
+      fEsq.dataset.enviando = ""; if(__btn) __btn.disabled = false;
+    }
+  };
+}
+function renderResetPassword(){
+  const app = document.getElementById('app');
+  app.innerHTML = `
+  <div style="min-height:100%;display:flex;align-items:center;justify-content:center;padding:20px">
+    <div class="fade-in" style="width:100%;max-width:380px">
+      <div class="nameplate" style="border-radius:var(--radius-lg) var(--radius-lg) 0 0;padding:18px 24px 20px;display:flex;align-items:center;gap:11px">
+        <div class="nameplate-mark" style="width:36px;height:36px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M4 20V9L12 4L20 9V20H15V14H9V20H4Z" fill="#fff"/></svg></div>
+        <div>
+          <div class="display" style="font-weight:700;font-size:17px;color:#fff;letter-spacing:.02em">ALMOXARIFADO GUANDU</div>
+          <div style="font-size:11px;color:rgba(255,255,255,.65)">Definir nova senha</div>
+        </div>
+      </div>
+      <div class="card" style="border-top:none;border-radius:0 0 var(--radius-lg) var(--radius-lg);padding:24px">
+        <form id="form-nova-senha" style="display:flex;flex-direction:column;gap:12px">
+          <div><label class="field-label">Nova senha</label><input type="password" name="senha" minlength="6" required autocomplete="new-password"></div>
+          <div><label class="field-label">Confirmar nova senha</label><input type="password" name="senha2" minlength="6" required autocomplete="new-password"></div>
+          <div id="reset-senha-error" style="font-size:12.5px;color:var(--bad);display:none"></div>
+          <button type="submit" class="btn btn-primary" style="justify-content:center;margin-top:4px">Salvar nova senha</button>
+        </form>
+      </div>
+    </div>
+  </div>`;
+  const f = document.getElementById('form-nova-senha');
+  f.onsubmit = async(e)=>{
+    e.preventDefault();
+    const fd = new FormData(f);
+    const errEl = document.getElementById('reset-senha-error');
+    errEl.style.display = "none";
+    const senha = fd.get('senha'), senha2 = fd.get('senha2');
+    if(senha !== senha2){ errEl.textContent = "As senhas não são iguais."; errEl.style.display="block"; return; }
+    const __btn = f.querySelector('[type="submit"]'); __btn.disabled = true;
+    try{
+      const { error } = await sb.auth.updateUser({password: senha});
+      if(error){ errEl.textContent = "Não foi possível salvar: "+(error.message||error); errEl.style.display="block"; return; }
+      RECOVERY_MODE = false;
+      await sb.auth.signOut();
+      toast("Senha alterada. Entre novamente com a nova senha.","success");
+    } finally {
+      __btn.disabled = false;
+    }
   };
 }
 
@@ -961,7 +1054,7 @@ function headerHTML(){
         </div>
       </div>
       <div style="flex:1"></div>
-      <div style="display:flex;align-items:center;gap:2px;background:rgba(0,0,0,.18);border:1px solid rgba(255,255,255,.18);border-radius:3px;padding:3px">
+      <div style="display:flex;align-items:center;gap:2px;background:rgba(0,0,0,.18);border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:3px">
         ${obrasAtivas().map(o=>obraPillBtn(o.codigo,"Obra "+o.codigo)).join("")}
         ${obrasAtivas().concat().length? obraPillBtn("todas","Ambas (1306+1344)") : ""}
       </div>
@@ -2197,8 +2290,13 @@ function agendamentosHTML(){
 function tableHTML(rows, renderers={}, withSort=false){
   if(!rows.length) return emptyState();
   const cols = Object.keys(rows[0]).filter(c=>!c.startsWith("_"));
-  return `<table ${withSort?'data-sortable':''}><thead><tr>${cols.map(c=>`<th data-col="${esc(c)}">${esc(c)}</th>`).join("")}</tr></thead>
-  <tbody>${rows.map(r=>`<tr>${cols.map(c=>`<td>${renderers[c]? renderers[c](r[c],r) : (typeof r[c]==='number'? `<span class="mono">${fmtNum(r[c])}</span>` : esc(r[c]))}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  // A última coluna some atrás das outras quando a tabela precisa rolar pros
+  // lados (muitos campos numéricos) — "congelamos" ela na borda direita pra
+  // nunca ficar cortada nem desalinhada, feito as colunas de ação nos
+  // sistemas profissionais.
+  const presa = cols.length>1 ? cols[cols.length-1] : null;
+  return `<table ${withSort?'data-sortable':''}><thead><tr>${cols.map(c=>`<th data-col="${esc(c)}"${c===presa?' class="col-presa"':''}>${esc(c)}</th>`).join("")}</tr></thead>
+  <tbody>${rows.map(r=>`<tr>${cols.map(c=>`<td${c===presa?' class="col-presa"':''}>${renderers[c]? renderers[c](r[c],r) : (typeof r[c]==='number'? `<span class="mono">${fmtNum(r[c])}</span>` : esc(r[c]))}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
 }
 function wireTableSort(){
   document.querySelectorAll('table[data-sortable] th').forEach(th=>{
@@ -2514,7 +2612,7 @@ function openModal(html){
   document.getElementById('modal-backdrop').onclick = (e)=>{ if(e.target.id==='modal-backdrop') closeModal(); };
 }
 function closeModal(){ document.getElementById('modal-root').innerHTML=""; }
-function modalHeader(title){ return `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"><h3 class="display" style="margin:0;font-size:15px">${esc(title)}</h3><button class="btn btn-ghost btn-sm" data-close-modal>✕</button></div>`; }
+function modalHeader(title){ return `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px"><h3 class="display" style="margin:0;font-size:15px">${esc(title)}</h3><button type="button" class="modal-close-btn" data-close-modal aria-label="Fechar" title="Fechar">✕</button></div>`; }
 function wireModalClose(){ document.querySelectorAll('[data-close-modal]').forEach(b=>b.onclick=closeModal); }
 
 function openModalMovimentacao(){
