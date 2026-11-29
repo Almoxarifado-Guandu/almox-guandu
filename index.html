@@ -1858,7 +1858,7 @@ function viewRMOperacional(){
         <td style="max-width:260px">${rmItensResumoHTML(r)}</td>
         <td>${esc(rmPedidosDoItens(r).join(", ")||r.pedido||"—")}</td>
         <td>${pill(rmStatusCfg(r.status).label, rmStatusCfg(r.status).color)}</td>
-        <td>${rmAtrasoDias(r)>0? `<span style="color:var(--bad);font-weight:700">${rmAtrasoDias(r)}d</span>` : "0"}</td>
+        <td style="text-align:center">${rmAtrasoDias(r)>0? `<span style="color:var(--bad);font-weight:700">${rmAtrasoDias(r)}d</span>` : "0"}</td>
         <td class="col-presa"><button class="btn btn-ghost btn-sm" data-abrir-rm="${esc(r.numero)}">Abrir</button></td>
       </tr>`).join("")}
       </tbody></table>
@@ -1893,7 +1893,7 @@ function viewComprasOperacional(){
         <td class="mono">${esc(p.numero)}</td><td>${esc(p.obra)}</td><td>${esc(fornecedorByCode(p.fornecedor).nome)}</td>
         <td class="mono">${fmtDateBR(p.emissao)}</td><td class="mono">${fmtDateBR(p.previsaoEntrega)}</td><td class="mono">${p.entregaReal?fmtDateBR(p.entregaReal):"—"}</td>
         <td>${pill(pcStatusCfg(p.status).label, pcStatusCfg(p.status).color)}</td>
-        <td>${pcAtrasoDias(p)>0?`<span style="color:var(--bad);font-weight:700">${pcAtrasoDias(p)}d</span>`:"0"}</td>
+        <td style="text-align:center">${pcAtrasoDias(p)>0?`<span style="color:var(--bad);font-weight:700">${pcAtrasoDias(p)}d</span>`:"0"}</td>
         <td><button class="btn btn-ghost btn-sm" data-abrir-pc="${esc(p.numero)}">Abrir</button></td>
       </tr>`).join("")}</tbody></table>
       </div>
@@ -1925,7 +1925,7 @@ function viewMovimentacoes(){
         <td>${pill(m.tipo==="entrada"?"Entrada":"Saída", m.tipo==="entrada"?"good":"info")}</td>
         <td class="mono">${esc(m.material)}</td>
         <td style="max-width:200px">${clamp2Cell(materialByCode(m.material).nome, 200)}</td>
-        <td class="mono">${fmtNum(m.quantidade)}</td><td>${esc(m.lote)||"—"}</td>
+        <td class="mono" style="text-align:center">${fmtNum(m.quantidade)}</td><td>${esc(m.lote)||"—"}</td>
         <td style="max-width:220px">${clamp2Cell((m.lotesConsumidos||[]).map(lc=>`${lc.lote} (${fmtNum(lc.qtd)})`).join(", ")||null, 220)}</td>
         <td style="max-width:200px">${clamp2Cell(m.aplicacao, 200)}</td>
         <td style="max-width:190px">${clamp2Cell(m.fornecedor?fornecedorByCode(m.fornecedor).nome:null, 190)}</td>
@@ -2387,8 +2387,13 @@ function tableHTML(rows, renderers={}, withSort=false){
   // nunca ficar cortada nem desalinhada, feito as colunas de ação nos
   // sistemas profissionais.
   const presa = cols.length>1 ? cols[cols.length-1] : null;
-  return `<table ${withSort?'data-sortable':''}><thead><tr>${cols.map(c=>`<th data-col="${esc(c)}"${c===presa?' class="col-presa"':''}>${esc(c)}</th>`).join("")}</tr></thead>
-  <tbody>${rows.map(r=>`<tr>${cols.map(c=>`<td${c===presa?' class="col-presa"':''}>${renderers[c]? renderers[c](r[c],r) : (typeof r[c]==='number'? `<span class="mono">${fmtNum(r[c])}</span>` : esc(r[c]))}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  // Colunas puramente numéricas (sem um renderer customizado, tipo pill/botão)
+  // ficam centralizadas — fica mais fácil comparar valores olhando a coluna,
+  // em vez de números "grudados" no texto da coluna vizinha à esquerda.
+  const numCols = new Set(cols.filter(c=>!renderers[c] && typeof rows[0][c]==='number'));
+  const alinhar = c=>numCols.has(c)?' style="text-align:center"':'';
+  return `<table ${withSort?'data-sortable':''}><thead><tr>${cols.map(c=>`<th data-col="${esc(c)}"${c===presa?' class="col-presa"':''}${alinhar(c)}>${esc(c)}</th>`).join("")}</tr></thead>
+  <tbody>${rows.map(r=>`<tr>${cols.map(c=>`<td${c===presa?' class="col-presa"':''}${alinhar(c)}>${renderers[c]? renderers[c](r[c],r) : (typeof r[c]==='number'? `<span class="mono">${fmtNum(r[c])}</span>` : esc(r[c]))}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
 }
 function wireTableSort(){
   document.querySelectorAll('table[data-sortable] th').forEach(th=>{
