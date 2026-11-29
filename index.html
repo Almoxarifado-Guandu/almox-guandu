@@ -704,7 +704,7 @@ const REPORTS = [
   {group:"requisicoes", id:"rm_retiradas_estoque", title:"Retiradas de estoque (RM 4 dígitos)", desc:"Materiais já em estoque, retirados direto para a obra.", rows:(f)=>rmRows(r=>r.tipo==="retirada_estoque"&&f.rm(r))},
   {group:"requisicoes", id:"rm_solicitacoes_compra", title:"Solicitações de compra (RM 3 dígitos)", desc:"Materiais que precisaram ser comprados de fornecedor.", rows:(f)=>rmRows(r=>r.tipo==="compra"&&f.rm(r))},
 
-  {group:"estoque", id:"est_posicao", title:"Posição atual de estoque", rows:(f)=>estoqueVisivel().filter(f.mat).map(e=>({"Obra":e.obra,"Material":e.material,"Nome":materialByCode(e.material).nome,"Categoria":materialByCode(e.material).categoria,"UN":materialByCode(e.material).unidade,"Saldo Atual":e.saldoAtual,"Reservado":e.reservado||0,"Disponível":calcDisponivel(e),"Mínimo":e.minimo||0,"Endereço":e.endereco||"—","Situação": calcSituacaoEstoque(calcDisponivel(e), e.minimo)})) },
+  {group:"estoque", id:"est_posicao", title:"Posição atual de estoque", rows:(f)=>estoqueVisivel().filter(f.mat).map(e=>({"Obra":e.obra,"Material":e.material,"Nome":materialByCode(e.material).nome,"Categoria":materialByCode(e.material).categoria,"UN":materialByCode(e.material).unidade,"Saldo Atual":e.saldoAtual,"Reservado":e.reservado||0,"Disponível":calcDisponivel(e),"Mínimo":e.minimo||0,"Situação": calcSituacaoEstoque(calcDisponivel(e), e.minimo)})) },
   {group:"estoque", id:"est_saldo_individual", title:"Saldo individual por material", rows:(f)=>estoqueVisivel().filter(f.mat).map(e=>({"Material":e.material,"Nome":materialByCode(e.material).nome,"Obra":e.obra,"Saldo":e.saldoAtual,"UN":materialByCode(e.material).unidade}))},
   {group:"estoque", id:"est_entradas", title:"Entradas por período", rows:(f)=>movimentacoesVisiveis().filter(m=>m.tipo==="entrada"&&f.mov(m)).map(m=>({"Data":fmtDateBR(m.data),"Obra":m.obra,"Material":m.material,"Nome":materialByCode(m.material).nome,"Qtd":m.quantidade,"Lote":m.lote||"—","Responsável":m.responsavel,"Origem":m.origem}))},
   {group:"estoque", id:"est_saidas", title:"Saídas por período", rows:(f)=>movimentacoesVisiveis().filter(m=>m.tipo==="saida"&&f.mov(m)).map(m=>({"Data":fmtDateBR(m.data),"Obra":m.obra,"Material":m.material,"Nome":materialByCode(m.material).nome,"Qtd":m.quantidade,"Lote":m.lote||"—","Aplicação":m.aplicacao||"—","Responsável":m.responsavel,"Origem":m.origem}))},
@@ -720,7 +720,7 @@ const REPORTS = [
   {group:"estoque", id:"est_inventarios", title:"Inventários realizados", rows:(f)=>movimentacoesVisiveis().filter(m=>m.origem==="inventario"&&f.mov(m)).map(m=>({"Data":fmtDateBR(m.data),"Obra":m.obra,"Material":m.material,"Qtd Ajustada":m.quantidade,"Observação":m.observacao||"—"}))},
   {group:"estoque", id:"est_divergencias", title:"Divergências encontradas", rows:(f)=>movimentacoesVisiveis().filter(m=>m.origem==="inventario"&&Math.abs(m.quantidade)>0&&f.mov(m)).map(m=>({"Data":fmtDateBR(m.data),"Material":m.material,"Divergência":m.quantidade,"Observação":m.observacao||"—"}))},
   {group:"estoque", id:"est_abaixo_minimo", title:"Materiais abaixo do estoque mínimo", rows:(f)=>estoqueVisivel().filter(e=>calcSituacaoEstoque(calcDisponivel(e),e.minimo)===SITUACAO_ESTOQUE.BAIXO&&f.mat(e)).map(e=>({"Obra":e.obra,"Material":e.material,"Nome":materialByCode(e.material).nome,"Saldo":e.saldoAtual,"Reservado":e.reservado||0,"Disponível":calcDisponivel(e),"Mínimo":e.minimo,"Déficit":(e.minimo||0)-calcDisponivel(e)}))},
-  {group:"estoque", id:"est_sem_estoque", title:"Materiais sem estoque", rows:(f)=>estoqueVisivel().filter(e=>calcSituacaoEstoque(calcDisponivel(e),e.minimo)===SITUACAO_ESTOQUE.ZERO&&f.mat(e)).map(e=>({"Obra":e.obra,"Material":e.material,"Nome":materialByCode(e.material).nome,"Endereço":e.endereco||"—"}))},
+  {group:"estoque", id:"est_sem_estoque", title:"Materiais sem estoque", rows:(f)=>estoqueVisivel().filter(e=>calcSituacaoEstoque(calcDisponivel(e),e.minimo)===SITUACAO_ESTOQUE.ZERO&&f.mat(e)).map(e=>({"Obra":e.obra,"Material":e.material,"Nome":materialByCode(e.material).nome}))},
   {group:"estoque", id:"est_evolucao", title:"Evolução histórica dos saldos", chart:"evolucao"},
 
   {group:"criticos", id:"crit_posicao", title:"Posição atual dos materiais críticos", rows:(f)=>criticosRows(f)},
@@ -1608,7 +1608,7 @@ function estoqueRowsTodas(){
       "Saldo Atual":e.saldoAtual||0,
       "Saídas (Total)": totalMap.get(chave)||0, "Saídas (Mês)": mesMap.get(chave)||0,
       "Reservado":e.reservado||0, "Disponível": calcDisponivel(e),
-      "Mínimo":e.minimo||0, "Endereço":e.endereco||"—",
+      "Mínimo":e.minimo||0,
       "Situação": calcSituacaoEstoque(calcDisponivel(e), e.minimo),
       "Ação": e.id,
     };
@@ -1622,7 +1622,7 @@ function estoqueFiltrar(rows){
     if(ESTQ.critico==="sim" && r["Crítico"]!=="Sim") return false;
     if(ESTQ.critico==="nao" && r["Crítico"]!=="Não") return false;
     if(termos.length){
-      const alvo = estqNorm([r["Obra"],r["Material"],r["Nome"],r["Categoria"],r["Endereço"]].join(" "));
+      const alvo = estqNorm([r["Obra"],r["Material"],r["Nome"],r["Categoria"]].join(" "));
       if(!termos.every(t=>alvo.indexOf(t)>-1)) return false;
     }
     return true;
@@ -2723,11 +2723,10 @@ function openModalEditarEstoque(id){
   const m = materialByCode(e.material);
   openModal(`
     ${modalHeader("Editar Mínimo / Segurança — "+e.material)}
-    <div style="font-size:12.5px;color:var(--text-dim);margin-bottom:10px">${esc(m.nome)} · Obra ${e.obra} · Endereço atual: ${esc(e.endereco||"—")}</div>
+    <div style="font-size:12.5px;color:var(--text-dim);margin-bottom:10px">${esc(m.nome)} · Obra ${e.obra}</div>
     <form id="form-limites-estoque" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       <div><label class="field-label">Estoque Mínimo</label><input type="number" min="0" step="0.01" name="minimo" value="${e.minimo||0}" required></div>
       <div><label class="field-label">Estoque de Segurança</label><input type="number" min="0" step="0.01" name="seguranca" value="${e.seguranca||0}" required></div>
-      <div style="grid-column:span 2"><label class="field-label">Endereço / Local</label><input name="endereco" value="${esc(e.endereco||"")}" placeholder="Ex: RACK-E03"></div>
       <div style="grid-column:span 2;font-size:11px;color:var(--text-faint)">A situação (Sem estoque / Abaixo do mínimo / De acordo) é recalculada automaticamente assim que você salvar.</div>
       <div style="grid-column:span 2;display:flex;justify-content:flex-end;gap:8px;margin-top:6px"><button type="button" class="btn btn-ghost" data-close-modal>Cancelar</button><button type="submit" class="btn btn-primary">Salvar</button></div>
     </form>
@@ -2741,7 +2740,7 @@ function openModalEditarEstoque(id){
     f.dataset.enviando = "1"; if(__btn) __btn.disabled = true;
     try{
       const fd = new FormData(ev.target);
-      const ok = await dbMerge("estoque", id, {minimo: Number(fd.get('minimo'))||0, seguranca: Number(fd.get('seguranca'))||0, endereco: fd.get('endereco')||""});
+      const ok = await dbMerge("estoque", id, {minimo: Number(fd.get('minimo'))||0, seguranca: Number(fd.get('seguranca'))||0});
       if(ok){ toast("Mínimo/Segurança atualizados.","success"); closeModal(); }
     } finally {
       f.dataset.enviando = ""; if(__btn) __btn.disabled = false;
