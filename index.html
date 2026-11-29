@@ -93,6 +93,7 @@
   .btn-sm{padding:5px 10px;font-size:12px}
   .btn-link-sm{background:none;border:none;padding:0;cursor:pointer;font-size:11.5px;font-weight:600;color:var(--text-faint);text-decoration:underline;text-underline-offset:2px}
   .btn-link-sm:hover{color:var(--accent)}
+  .clamp-2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .modal-close-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;flex:none;border-radius:50%;border:1px solid var(--border);background:var(--surface);color:var(--text-dim);font-size:13px;line-height:1;cursor:pointer;transition:background-color .12s,border-color .12s,color .12s}
   .modal-close-btn:hover{background:var(--bad-soft);border-color:var(--bad);color:var(--bad)}
   .modal-close-btn:active{transform:translateY(1px)}
@@ -1765,21 +1766,42 @@ function rmFiltroPill(label, cor, ativo, attrs){
   return `<button type="button" class="pill" data-rm-filtro ${attrs} style="background:var(--${cor}-soft);color:var(--${cor});cursor:pointer;border:2px solid ${ativo?`var(--${cor})`:'transparent'};font:inherit" title="Clique para filtrar">${label}</button>`;
 }
 // Lista completa de itens de uma RM pode ter muitos materiais — exibir tudo
-// direto na célula da tabela deixa a linha daquela RM bem mais alta que as
-// outras (quebra de texto livre, sem limite), o que quebra o alinhamento
-// visual da tabela inteira. Aqui resumimos pros 2 primeiros + um contador;
-// a lista completa fica disponível no hover (title) e no botão "Abrir".
-function rmItensResumoHTML(itens){
-  const lista = itens||[];
+// direto na célula, sem limite de linhas, deixa a linha daquela RM bem mais
+// alta que as outras e quebra o alinhamento visual da tabela inteira.
+// Aqui a célula mostra o texto todo, mas VISUALMENTE limitado a 2 linhas
+// (com "..." se passar disso via CSS line-clamp — nada é removido do texto,
+// só a exibição inicial é encurtada), mais um indicador com o total de itens
+// e um link "Ver materiais" que abre a relação completa, sem resumir nada.
+function rmItensResumoHTML(r){
+  const lista = r.itens||[];
   if(!lista.length) return `<span style="color:var(--text-faint)">—</span>`;
-  const linha = i=>`${i.material} (${i.atendido||0}/${i.qtd})`;
-  const primeiros = lista.slice(0,2).map(linha).join(", ");
-  const resto = lista.length-2;
-  const tituloCompleto = lista.map(linha).join("\n");
-  return `<div style="display:flex;align-items:center;gap:6px;max-width:240px" title="${esc(tituloCompleto)}">
-    <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(primeiros)}</span>
-    ${resto>0? `<span class="pill" style="background:var(--surface-2);color:var(--text-dim);border-color:var(--border);flex:none">+${resto}</span>` : ""}
+  const textoCompleto = lista.map(i=>`${i.material} (${i.atendido||0}/${i.qtd})`).join(", ");
+  return `<div style="max-width:260px;display:flex;flex-direction:column;gap:5px">
+    <div class="clamp-2" style="font-size:12.5px;line-height:1.4" title="${esc(textoCompleto)}">${esc(textoCompleto)}</div>
+    <div style="display:flex;align-items:center;gap:8px">
+      <span class="pill" style="background:var(--surface-2);color:var(--text-dim);border-color:var(--border)">${lista.length} ${lista.length===1?'item':'itens'}</span>
+      <button type="button" class="btn-link-sm" data-ver-itens="${esc(r.numero)}">Ver materiais</button>
+    </div>
   </div>`;
+}
+// Painel read-only com a relação completa de materiais de uma RM (código,
+// nome, unidade, quantidade solicitada e atendida) — nada aqui é filtrado
+// ou resumido, é a mesma lista de itens armazenada na requisição.
+function openModalVerItensRM(numero){
+  const r = (STATE.requisicoes||[]).find(x=>x.numero===numero);
+  if(!r){ toast("Requisição não encontrada.","error"); return; }
+  const itens = r.itens||[];
+  const rows = itens.map(i=>{
+    const m = materialByCode(i.material);
+    return {"Material":i.material, "Nome":m.nome, "UN":m.unidade||"—", "Solicitado":i.qtd||0, "Atendido":i.atendido||0};
+  });
+  openModal(`
+    ${modalHeader("Materiais da RM "+numero)}
+    <div style="font-size:12.5px;color:var(--text-dim);margin-bottom:10px">${itens.length} ${itens.length===1?'item':'itens'} nesta requisição · Aplicação: ${esc(r.aplicacao||"—")}</div>
+    <div class="scrollx">${tableHTML(rows)}</div>
+    <div style="display:flex;justify-content:flex-end;margin-top:14px"><button type="button" class="btn btn-ghost" data-close-modal>Fechar</button></div>
+  `);
+  wireModalClose();
 }
 function viewRMOperacional(){
   const todas = requisicoesVisiveis().sort((a,b)=>b.abertura.localeCompare(a.abertura));
@@ -1810,7 +1832,7 @@ function viewRMOperacional(){
         <td>${r.tipo==='retirada_estoque'?pill('Retirada','info'):pill('Compra','warn')}</td>
         <td>${esc(r.obra)}</td><td class="mono">${fmtDateBR(r.abertura)}</td><td class="mono">${fmtDateBR(r.previsao)}</td>
         <td>${esc(r.solicitante)}</td><td>${esc(r.responsavel)}</td><td>${esc(r.aplicacao)}</td>
-        <td style="max-width:240px">${rmItensResumoHTML(r.itens)}</td>
+        <td style="max-width:260px">${rmItensResumoHTML(r)}</td>
         <td>${esc(rmPedidosDoItens(r).join(", ")||r.pedido||"—")}</td>
         <td>${pill(rmStatusCfg(r.status).label, rmStatusCfg(r.status).color)}</td>
         <td>${rmAtrasoDias(r)>0? `<span style="color:var(--bad);font-weight:700">${rmAtrasoDias(r)}d</span>` : "0"}</td>
@@ -1824,6 +1846,7 @@ function viewRMOperacional(){
 function wireRMOperacional(){
   const b = document.querySelector('[data-action="nova-rm"]'); if(b) b.onclick=()=>openModalRM();
   document.querySelectorAll('[data-abrir-rm]').forEach(el=>el.onclick=()=>openModalRM(el.dataset.abrirRm));
+  document.querySelectorAll('[data-ver-itens]').forEach(el=>el.onclick=()=>openModalVerItensRM(el.dataset.verItens));
   document.querySelectorAll('[data-rm-tipo]').forEach(el=>el.onclick=()=>{ RMF.tipo = RMF.tipo===el.dataset.rmTipo ? "" : el.dataset.rmTipo; render(); });
   document.querySelectorAll('[data-rm-status]').forEach(el=>el.onclick=()=>{ RMF.status = RMF.status===el.dataset.rmStatus ? "" : el.dataset.rmStatus; render(); });
   const limpar = document.querySelector('[data-rm-limpar-filtro]'); if(limpar) limpar.onclick=()=>{ RMF.tipo=""; RMF.status=""; render(); };
