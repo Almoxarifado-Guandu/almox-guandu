@@ -1004,7 +1004,23 @@ function kioskHeaderHTML(){
 }
 function wireAuthHeaderCommon(){
   document.querySelectorAll('[data-theme-toggle]').forEach(btn=>btn.onclick = alternarTema);
-  const b = document.getElementById('btn-logout'); if(b) b.onclick = ()=> sb.auth.signOut();
+  const b = document.getElementById('btn-logout');
+  if(b) b.onclick = async ()=>{
+    if(b.dataset.saindo==="1") return;
+    b.dataset.saindo = "1";
+    const textoOriginal = b.textContent;
+    b.textContent = "Saindo…"; b.disabled = true;
+    try{
+      // Se a rede demorar, não deixa o usuário preso esperando: depois de 2.5s
+      // seguimos pro fallback (limpar sessão local + recarregar) de qualquer jeito.
+      await Promise.race([ sb.auth.signOut().catch(()=>{}), new Promise(r=>setTimeout(r,2500)) ]);
+    }catch(e){}
+    let tema; try{ tema = localStorage.getItem('tema'); }catch(e){}
+    try{ localStorage.clear(); }catch(e){}
+    try{ if(tema) localStorage.setItem('tema', tema); }catch(e){}
+    try{ sessionStorage.clear(); }catch(e){}
+    location.reload();
+  };
   const r = document.getElementById('btn-force-reset');
   if(r) r.onclick = async ()=>{
     try{ await sb.auth.signOut(); }catch(e){}
