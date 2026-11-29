@@ -368,7 +368,10 @@ const PC_STATUS = [
 function rmStatusCfg(id){ return RM_STATUS.find(s=>s.id===id) || RM_STATUS[0]; }
 function pcStatusCfg(id){ return PC_STATUS.find(s=>s.id===id) || PC_STATUS[0]; }
 function pill(label,colorVar){
-  return `<span class="pill" style="background:var(--${colorVar}-soft);color:var(--${colorVar})"><span class="dot" style="background:var(--${colorVar})"></span>${esc(label)}</span>`;
+  // Sem o losango: as situações de estoque já trazem seu próprio indicador
+  // (🔴/🟠/🟢) dentro do texto, e os demais status (RM, PC) se distinguem
+  // pela cor de fundo/texto — um segundo ícone só alargava a pill à toa.
+  return `<span class="pill" style="background:var(--${colorVar}-soft);color:var(--${colorVar})">${esc(label)}</span>`;
 }
 
 /* ---------- Classificação única de situação de estoque ----------
