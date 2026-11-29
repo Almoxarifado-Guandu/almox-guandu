@@ -1053,7 +1053,7 @@ function renderKiosk(){
   const ready = allLoaded();
   app.innerHTML = `
     ${kioskHeaderHTML()}
-    <div style="max-width:700px;margin:0 auto;width:100%;padding:16px;display:flex;flex-direction:column;gap:14px">
+    <div style="max-width:700px;margin:0 auto;width:100%;padding:16px;display:flex;flex-direction:column;gap:14px;min-width:0">
       ${!ready ? skeletonHTML() : viewRetiradaKiosk()}
     </div>
   `;
@@ -1066,7 +1066,7 @@ function renderApp(){
   const ready = allLoaded();
   app.innerHTML = `
     ${headerHTML()}
-    <div style="flex:1;min-height:0;display:flex;flex-direction:column;max-width:1500px;margin:0 auto;width:100%;padding:16px;gap:14px">
+    <div style="flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;max-width:1500px;margin:0 auto;width:100%;padding:16px;gap:14px">
       ${alertaBannerHTML()}
       ${!ready ? skeletonHTML() : routeHTML()}
     </div>
@@ -1770,6 +1770,15 @@ const RMF = { tipo:"", status:"" };
 function rmFiltroPill(label, cor, ativo, attrs){
   return `<button type="button" class="pill" data-rm-filtro ${attrs} style="background:var(--${cor}-soft);color:var(--${cor});cursor:pointer;border:2px solid ${ativo?`var(--${cor})`:'transparent'};font:inherit" title="Clique para filtrar">${label}</button>`;
 }
+// Texto livre (nome, aplicação, lista de lotes…) em qualquer célula de tabela:
+// limita visualmente a 2 linhas com "..." (CSS line-clamp) em vez de deixar
+// quebrar livre, que é o que fazia a linha daquela posição ficar bem mais
+// alta que as outras. Nada é removido do texto — ele some apenas da
+// exibição inicial — e fica inteiro disponível ao passar o mouse (tooltip).
+function clamp2Cell(texto, maxWidth){
+  const t = texto||"—";
+  return `<div class="clamp-2" style="font-size:12.5px;line-height:1.4;overflow-wrap:anywhere;max-width:${maxWidth||200}px" title="${esc(t)}">${esc(t)}</div>`;
+}
 // Lista completa de itens de uma RM pode ter muitos materiais — exibir tudo
 // direto na célula, sem limite de linhas, deixa a linha daquela RM bem mais
 // alta que as outras e quebra o alinhamento visual da tabela inteira.
@@ -1830,19 +1839,19 @@ function viewRMOperacional(){
     <div class="card" style="padding:0">
       <div class="scrollx">
       <table><thead><tr>
-        <th>Nº RM</th><th>Tipo</th><th>Obra</th><th>Abertura</th><th>Previsão</th><th>Solicitante</th><th>Responsável</th><th>Aplicação</th><th>Itens</th><th>Pedido</th><th>Status</th><th>Atraso</th><th></th>
+        <th>Nº RM</th><th>Tipo</th><th>Obra</th><th>Abertura</th><th>Previsão</th><th>Solicitante</th><th>Responsável</th><th>Aplicação</th><th>Itens</th><th>Pedido</th><th>Status</th><th>Atraso</th><th class="col-presa"></th>
       </tr></thead><tbody>
       ${rms.map(r=>`<tr>
         <td class="mono">${esc(r.numero)}</td>
         <td>${r.tipo==='retirada_estoque'?pill('Retirada','info'):pill('Compra','warn')}</td>
         <td>${esc(r.obra)}</td><td class="mono">${fmtDateBR(r.abertura)}</td><td class="mono">${fmtDateBR(r.previsao)}</td>
         <td>${esc(r.solicitante)}</td><td>${esc(r.responsavel)}</td>
-        <td style="width:180px;max-width:220px;white-space:normal;overflow-wrap:anywhere">${esc(r.aplicacao)}</td>
+        <td style="max-width:200px">${clamp2Cell(r.aplicacao, 200)}</td>
         <td style="max-width:260px">${rmItensResumoHTML(r)}</td>
         <td>${esc(rmPedidosDoItens(r).join(", ")||r.pedido||"—")}</td>
         <td>${pill(rmStatusCfg(r.status).label, rmStatusCfg(r.status).color)}</td>
         <td>${rmAtrasoDias(r)>0? `<span style="color:var(--bad);font-weight:700">${rmAtrasoDias(r)}d</span>` : "0"}</td>
-        <td><button class="btn btn-ghost btn-sm" data-abrir-rm="${esc(r.numero)}">Abrir</button></td>
+        <td class="col-presa"><button class="btn btn-ghost btn-sm" data-abrir-rm="${esc(r.numero)}">Abrir</button></td>
       </tr>`).join("")}
       </tbody></table>
       </div>
@@ -1907,11 +1916,11 @@ function viewMovimentacoes(){
         <td class="mono">${fmtDateBR(m.data)}</td><td>${esc(m.obra)}</td>
         <td>${pill(m.tipo==="entrada"?"Entrada":"Saída", m.tipo==="entrada"?"good":"info")}</td>
         <td class="mono">${esc(m.material)}</td>
-        <td style="width:160px;max-width:200px;white-space:normal;overflow-wrap:anywhere">${esc(materialByCode(m.material).nome)}</td>
+        <td style="max-width:200px">${clamp2Cell(materialByCode(m.material).nome, 200)}</td>
         <td class="mono">${fmtNum(m.quantidade)}</td><td>${esc(m.lote)||"—"}</td>
-        <td style="max-width:220px;white-space:normal;overflow-wrap:anywhere">${(m.lotesConsumidos||[]).map(lc=>`${esc(lc.lote)} (${fmtNum(lc.qtd)})`).join(", ")||"—"}</td>
-        <td style="width:160px;max-width:200px;white-space:normal;overflow-wrap:anywhere">${esc(m.aplicacao||"—")}</td>
-        <td style="width:150px;max-width:190px;white-space:normal;overflow-wrap:anywhere">${m.fornecedor?esc(fornecedorByCode(m.fornecedor).nome):"—"}</td>
+        <td style="max-width:220px">${clamp2Cell((m.lotesConsumidos||[]).map(lc=>`${lc.lote} (${fmtNum(lc.qtd)})`).join(", ")||null, 220)}</td>
+        <td style="max-width:200px">${clamp2Cell(m.aplicacao, 200)}</td>
+        <td style="max-width:190px">${clamp2Cell(m.fornecedor?fornecedorByCode(m.fornecedor).nome:null, 190)}</td>
         <td class="mono">${esc(m.rm)||"—"}</td>
         <td>${esc(m.responsavel)}</td><td${CAN_EDIT?'':' class="col-presa"'}>${esc(m.origem)}</td>
         ${CAN_EDIT?`<td class="col-presa"><button class="btn btn-danger btn-sm" data-del-mov="${m._id}" title="Excluir e corrigir estoque">✕</button></td>`:''}
