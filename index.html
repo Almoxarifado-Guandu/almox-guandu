@@ -698,6 +698,8 @@ function rmRows(filterFn){
     "Solicitante": r.solicitante, "Responsável": r.responsavel, "Aplicação": r.aplicacao,
     "Itens": (r.itens||[]).map(i=>`${i.material} (${i.atendido||0}/${i.qtd})${i.pedido?` [PC ${i.pedido}]`:""}`).join("; "),
     "Pedido (PC)": rmPedidosDoItens(r).join(", ")||r.pedido||"—", "Status": rmStatusCfg(r.status).label, "Atraso (d)": rmAtrasoDias(r),
+    // Lead time: para RM atendida, tempo total até a conclusão; para RM ainda aberta, dias decorridos até hoje.
+    "Lead Time (d)": leadTimeDias(r.abertura, r.atendidaEm ? r.atendidaEm.slice(0,10) : null),
   }));
 }
 const REPORTS = [
