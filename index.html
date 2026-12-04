@@ -788,9 +788,21 @@ function consumoAgregado(f){
   const byMat = groupBy(movs, m=>m.material);
   return Object.entries(byMat).map(([mat,list])=>({"Material":mat,"Nome":materialByCode(mat).nome,"Categoria":materialByCode(mat).categoria,"Qtd Consumida":sum(list,x=>x.quantidade),"UN":materialByCode(mat).unidade}));
 }
+function criticosSaidasPorMaterial(){
+  // Agrupa as saidas (ja filtradas por obra) uma unica vez, em vez de refiltrar
+  // a lista inteira de movimentacoes para cada material critico (O(n) em vez de O(n*m)).
+  const porMaterial = new Map();
+  for(const m of movimentacoesVisiveis()){
+    if(m.tipo!=="saida") continue;
+    if(!porMaterial.has(m.material)) porMaterial.set(m.material, []);
+    porMaterial.get(m.material).push(m);
+  }
+  return porMaterial;
+}
 function criticosRows(f){
+  const saidasPorMaterial = criticosSaidasPorMaterial();
   return estoqueVisivel().filter(e=>materialByCode(e.material).critico && f.mat(e)).slice().sort((a,b)=>materialByCode(a.material).nome.localeCompare(materialByCode(b.material).nome,"pt-BR")).map(e=>{
-    const movs = movimentacoesVisiveis().filter(m=>m.material===e.material && m.tipo==="saida");
+    const movs = saidasPorMaterial.get(e.material) || [];
     const months = new Set(movs.map(m=>ymOf(m.data)));
     const consumoMedioMes = months.size? sum(movs,m=>m.quantidade)/months.size : 0;
     // Disponível = saldo menos o que já está reservado (reservado já tem destino certo, não "sobra" de verdade).
