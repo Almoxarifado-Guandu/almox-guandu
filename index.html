@@ -1156,7 +1156,7 @@ function obraPillBtn(code,label){
 }
 function wireHeader(){
   document.querySelectorAll('[data-tab]').forEach(el=>el.onclick=()=>{ ROUTE.tab=el.dataset.tab; ROUTE.sub=null; render(); });
-  document.querySelectorAll('[data-obrafilter]').forEach(el=>el.onclick=()=>{ VFILTER.obra=el.dataset.obrafilter; render(); });
+  document.querySelectorAll('[data-obrafilter]').forEach(el=>el.onclick=()=>{ VFILTER.obra=el.dataset.obrafilter; ESTQ.pagina=1; LOTES_PAG.pagina=1; render(); });
 }
 
 function alertaBannerHTML(){
@@ -1629,9 +1629,32 @@ function wireRetiradaKiosk(){
 /* ---------- Filtro / busca / ordenação da tela de Estoque ----------
    Os filtros ficam guardados em ESTQ (e não dentro da tela), para não se perderem
    quando o sistema redesenha a página por causa de uma atualização em tempo real. */
-const ESTQ = { texto:"", situacao:"", categoria:"", critico:"", ordem:"", dir:1, digitou:0 };
+const ESTQ = { texto:"", situacao:"", categoria:"", critico:"", ordem:"", dir:1, digitou:0, pagina:1 };
 const ESTQ_SITU = { zero:SITUACAO_ESTOQUE.ZERO, baixo:SITUACAO_ESTOQUE.BAIXO, ok:SITUACAO_ESTOQUE.OK };
 function estqNorm(t){ return String(t===undefined||t===null?"":t).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase(); }
+
+// Pagina\u00e7\u00e3o gen\u00e9rica: usada pela tabela de Estoque (1200+ posi\u00e7\u00f5es) e pela de
+// Lotes (quase 900 ativos). Montar e inserir no DOM milhares de linhas de uma
+// vez s\u00f3 \u00e9 pesado pro navegador (layout/pintura), mesmo quando o JavaScript
+// que gera o HTML \u00e9 r\u00e1pido \u2014 por isso agora s\u00f3 desenhamos uma p\u00e1gina por vez.
+const PAGINA_TAM = 50;
+function paginar(rows, pagina, porPagina=PAGINA_TAM){
+  const totalPaginas = Math.max(1, Math.ceil(rows.length/porPagina));
+  const p = Math.min(Math.max(1,pagina||1), totalPaginas);
+  return { pagina:p, totalPaginas, slice: rows.slice((p-1)*porPagina, p*porPagina) };
+}
+function paginacaoHTML(pagina, totalPaginas, totalItens, chave){
+  if(totalPaginas<=1) return "";
+  return `<div style="display:flex;align-items:center;justify-content:center;gap:12px;padding:10px 0;font-size:12px;color:var(--text-dim)">
+    <button type="button" class="btn btn-ghost btn-sm" ${pagina<=1?'disabled':''} data-pg-prev="${chave}">\u2039 Anterior</button>
+    <span>P\u00e1gina ${pagina} de ${totalPaginas} <span class="mono">(${fmtNum(totalItens)} no total)</span></span>
+    <button type="button" class="btn btn-ghost btn-sm" ${pagina>=totalPaginas?'disabled':''} data-pg-next="${chave}">Pr\u00f3xima \u203a</button>
+  </div>`;
+}
+function wirePaginacao(chave, getPagina, setPagina, atualizarFn){
+  document.querySelectorAll(`[data-pg-prev="${chave}"]`).forEach(b=>b.onclick=()=>{ setPagina(getPagina()-1); atualizarFn(); });
+  document.querySelectorAll(`[data-pg-next="${chave}"]`).forEach(b=>b.onclick=()=>{ setPagina(getPagina()+1); atualizarFn(); });
+}
 function estoqueSaidasMaps(){
   const totalMap = new Map(), mesMap = new Map();
   const hoje = new Date(); const anoMes = `${hoje.getFullYear()}-${String(hoje.getMonth()+1).padStart(2,'0')}`;
@@ -1705,9 +1728,15 @@ function estoqueAtualizarLista(){
   const box = document.getElementById("estq-tabela"); if(!box) return;
   const todas = estoqueRowsTodas();
   const rows = estoqueFiltrar(todas);
-  box.innerHTML = estoqueTabelaHTML(rows);
+  // Mostra 1200+ posições de uma vez deixava o navegador pesado pra montar e
+  // pintar a tabela inteira a cada clique de aba/filtro — agora só desenhamos
+  // uma página (PAGINA_TAM linhas) por vez.
+  const {pagina,totalPaginas,slice} = paginar(rows, ESTQ.pagina);
+  ESTQ.pagina = pagina;
+  box.innerHTML = estoqueTabelaHTML(slice) + paginacaoHTML(pagina, totalPaginas, rows.length, "estoque");
   const c = document.getElementById("estq-contador"); if(c) c.textContent = estoqueContadorTexto(rows.length, todas.length);
   wireEstoqueLista();
+  wirePaginacao("estoque", ()=>ESTQ.pagina, p=>{ ESTQ.pagina=p; }, estoqueAtualizarLista);
 }
 function wireEstoqueLista(){
   document.querySelectorAll('[data-edit-estoque]').forEach(el=>el.onclick=()=>openModalEditarEstoque(el.dataset.editEstoque));
@@ -1715,7 +1744,7 @@ function wireEstoqueLista(){
     const col = th.dataset.col; if(col==="Ação") return;
     th.style.cursor = "pointer"; th.title = "Clique para ordenar";
     if(ESTQ.ordem===col) th.textContent = col + (ESTQ.dir===1 ? " ▲" : " ▼");
-    th.onclick = ()=>{ if(ESTQ.ordem===col){ ESTQ.dir = -ESTQ.dir; } else { ESTQ.ordem = col; ESTQ.dir = 1; } estoqueAtualizarLista(); };
+    th.onclick = ()=>{ if(ESTQ.ordem===col){ ESTQ.dir = -ESTQ.dir; } else { ESTQ.ordem = col; ESTQ.dir = 1; } ESTQ.pagina=1; estoqueAtualizarLista(); };
   });
 }
 function viewEstoqueOperacional(){
@@ -1752,10 +1781,25 @@ function viewEstoqueOperacional(){
       <div id="estq-contador" style="font-size:12px;color:var(--text-dim);flex-basis:100%">${estoqueContadorTexto(rows.length, todas.length)}</div>
     </div>
     <div class="card" style="padding:0;overflow:hidden">
-      <div class="scrollx" id="estq-tabela">${estoqueTabelaHTML(rows)}</div>
+      <div class="scrollx" id="estq-tabela">${(()=>{ const {pagina,totalPaginas,slice}=paginar(rows,ESTQ.pagina); ESTQ.pagina=pagina; return estoqueTabelaHTML(slice)+paginacaoHTML(pagina,totalPaginas,rows.length,"estoque"); })()}</div>
     </div>
     ${lotesAlertaHTML()}
   </div>`;
+}
+// Estado da paginação do card de Lotes & Validade — mesma ideia do ESTQ.pagina,
+// mas separado porque é uma lista independente (não segue os filtros de Estoque).
+const LOTES_PAG = { pagina:1 };
+function lotesOrdenados(){
+  return lotesVisiveis().slice().sort((a,b)=>(a.validade||"9999-12-31").localeCompare(b.validade||"9999-12-31"));
+}
+function lotesTabelaHTML(){
+  const ordenados = lotesOrdenados();
+  const {pagina,totalPaginas,slice} = paginar(ordenados, LOTES_PAG.pagina);
+  LOTES_PAG.pagina = pagina;
+  return tableHTML(
+    slice.map(l=>({"Obra":l.obra,"Material":l.material,"Nome":materialByCode(l.material).nome,"Lote":l.lote,"Qtd Disponível":l.quantidade,"Entrada":fmtDateBR(l.dataEntrada),"Validade":l.validade?fmtDateBR(l.validade):"—","Situação":statusValidade(l.validade).label,"_validade":l.validade})),
+    {"Situação": (v,row)=>pill(v, statusValidade(row._validade).color)}
+  ) + paginacaoHTML(pagina, totalPaginas, ordenados.length, "lotes");
 }
 function lotesAlertaHTML(){
   const lotes = lotesVisiveis();
@@ -1771,37 +1815,41 @@ function lotesAlertaHTML(){
         ${aVencer.length?pill(aVencer.length+" a vencer (≤30d)","warn"):""}
       </div>
     </div>
-    <div class="scrollx">${tableHTML(
-      lotes.slice().sort((a,b)=>(a.validade||"9999-12-31").localeCompare(b.validade||"9999-12-31"))
-        .map(l=>({"Obra":l.obra,"Material":l.material,"Nome":materialByCode(l.material).nome,"Lote":l.lote,"Qtd Disponível":l.quantidade,"Entrada":fmtDateBR(l.dataEntrada),"Validade":l.validade?fmtDateBR(l.validade):"—","Situação":statusValidade(l.validade).label,"_validade":l.validade})),
-      {"Situação": (v,row)=>pill(v, statusValidade(row._validade).color)}
-    )}</div>
+    <div class="scrollx" id="lotes-tabela">${lotesTabelaHTML()}</div>
   </div>`;
+}
+function lotesAtualizarCard(){
+  const box = document.getElementById("lotes-tabela"); if(!box) return;
+  box.innerHTML = lotesTabelaHTML();
+  wirePaginacao("lotes", ()=>LOTES_PAG.pagina, p=>{ LOTES_PAG.pagina=p; }, lotesAtualizarCard);
 }
 function wireEstoqueOperacional(){
   wireTableSort();
   const b1=document.querySelector('[data-action="nova-mov"]'); if(b1) b1.onclick=()=>openModalMovimentacao();
   const b2=document.querySelector('[data-action="novo-ajuste"]'); if(b2) b2.onclick=()=>openModalAjuste();
   wireEstoqueLista();
+  wirePaginacao("estoque", ()=>ESTQ.pagina, p=>{ ESTQ.pagina=p; }, estoqueAtualizarLista);
+  wirePaginacao("lotes", ()=>LOTES_PAG.pagina, p=>{ LOTES_PAG.pagina=p; }, lotesAtualizarCard);
   const busca = document.getElementById("estq-busca");
   if(busca){
     const atualizar = debounce(()=>estoqueAtualizarLista(), 120);
-    busca.addEventListener("input", ()=>{ ESTQ.texto = busca.value; ESTQ.digitou = Date.now(); atualizar(); });
-    busca.addEventListener("keydown", e=>{ if(e.key==="Escape"){ busca.value=""; ESTQ.texto=""; estoqueAtualizarLista(); } });
+    busca.addEventListener("input", ()=>{ ESTQ.texto = busca.value; ESTQ.digitou = Date.now(); ESTQ.pagina=1; atualizar(); });
+    busca.addEventListener("keydown", e=>{ if(e.key==="Escape"){ busca.value=""; ESTQ.texto=""; ESTQ.pagina=1; estoqueAtualizarLista(); } });
     // Se o sistema redesenhou a tela enquanto a pessoa digitava, devolve o cursor para a busca
     if(Date.now()-ESTQ.digitou < 2500 && (!document.activeElement || document.activeElement===document.body)){
       busca.focus(); const n = busca.value.length; try{ busca.setSelectionRange(n,n); }catch(e){}
     }
   }
   [["estq-situacao","situacao"],["estq-categoria","categoria"],["estq-critico","critico"]].forEach(([id,chave])=>{
-    const el = document.getElementById(id); if(el) el.onchange = ()=>{ ESTQ[chave] = el.value; estoqueAtualizarLista(); };
+    const el = document.getElementById(id); if(el) el.onchange = ()=>{ ESTQ[chave] = el.value; ESTQ.pagina=1; estoqueAtualizarLista(); };
   });
   const lim = document.getElementById("estq-limpar");
-  if(lim) lim.onclick = ()=>{ ESTQ.texto=""; ESTQ.situacao=""; ESTQ.categoria=""; ESTQ.critico=""; render(); };
+  if(lim) lim.onclick = ()=>{ ESTQ.texto=""; ESTQ.situacao=""; ESTQ.categoria=""; ESTQ.critico=""; ESTQ.pagina=1; render(); };
   document.querySelectorAll('[data-estq-kpi]').forEach(el=>el.onclick=()=>{
     const k = el.dataset.estqKpi;
     ESTQ.situacao = (k==="todas" || ESTQ.situacao===k) ? "" : k;
     const sel = document.getElementById("estq-situacao"); if(sel) sel.value = ESTQ.situacao;
+    ESTQ.pagina=1;
     estoqueAtualizarLista();
   });
 }
