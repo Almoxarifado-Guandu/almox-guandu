@@ -508,7 +508,18 @@ async function startSubscriptions(){
 /* ============================================================
    DATA HELPERS
    ============================================================ */
-function materialByCode(c){ return STATE.materiais.find(m=>m.codigo===c) || {codigo:c, nome:c, categoria:"—", unidade:"", critico:false}; }
+let _materialIndexSrc=null, _materialIndexCache=null;
+function materialByCode(c){
+  // STATE.materiais tem 1000+ itens e essa funcao e chamada por linha em quase toda
+  // tela (Estoque, Criticos, RM...). Buscar com .find() a cada chamada e O(n) por
+  // linha; aqui mantemos um indice (Map) em cache, reconstruido só quando a lista
+  // de materiais muda de verdade (nova referencia de array), deixando a busca O(1).
+  if(_materialIndexSrc!==STATE.materiais){
+    _materialIndexCache = new Map(STATE.materiais.map(m=>[m.codigo,m]));
+    _materialIndexSrc = STATE.materiais;
+  }
+  return _materialIndexCache.get(c) || {codigo:c, nome:c, categoria:"—", unidade:"", critico:false};
+}
 function fornecedorByCode(c){ return STATE.fornecedores.find(f=>f.codigo===c) || {codigo:c, nome:c}; }
 function estoqueOf(obra,material){ return STATE.estoque.find(e=>e.obra===obra && e.material===material); }
 function locaisOf(obra){
