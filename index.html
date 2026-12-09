@@ -373,12 +373,18 @@ function monthLabel(ym){ const [y,m]=ym.split("-"); const names=["Jan","Fev","Ma
 function ymOf(iso){ return iso? iso.slice(0,7) : null; }
 
 /* ---------- Status config ---------- */
+// As cores seguem a ordem do fluxo (aberta → validação → compra → pedido →
+// entrega → parcial → atendida), alternando info/accent/warn pra nunca repetir
+// a cor de um estágio pro estágio logo antes ou depois dele na lista — antes,
+// 4 status diferentes ("Em validação", "Aguardando compra", "Aguardando
+// entrega", "Parcialmente atendida") usavam a mesma cor (warn/laranja) e
+// ficavam indistinguíveis numa fileira de pills.
 const RM_STATUS = [
   {id:"aberta", label:"Aberta", color:"info", next:["validacao","cancelada"]},
-  {id:"validacao", label:"Em validação", color:"warn", next:["aguardando_compra","aberta","cancelada"]},
+  {id:"validacao", label:"Em validação", color:"accent", next:["aguardando_compra","aberta","cancelada"]},
   {id:"aguardando_compra", label:"Aguardando compra", color:"warn", next:["pedido_emitido","cancelada"]},
   {id:"pedido_emitido", label:"Pedido emitido", color:"info", next:["aguardando_entrega","cancelada"]},
-  {id:"aguardando_entrega", label:"Aguardando entrega", color:"warn", next:["parcial","atendida","cancelada"]},
+  {id:"aguardando_entrega", label:"Aguardando entrega", color:"accent", next:["parcial","atendida","cancelada"]},
   {id:"parcial", label:"Parcialmente atendida", color:"warn", next:["atendida","cancelada"]},
   {id:"atendida", label:"Atendida", color:"good", next:[]},
   {id:"cancelada", label:"Cancelada", color:"bad", next:[]},
