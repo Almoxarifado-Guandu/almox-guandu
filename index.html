@@ -425,7 +425,18 @@ function calcSituacaoEstoque(disponivel, minimo){
 function situacaoCellRenderer(v){ return pill(v, SITUACAO_COR[v]||"info"); }
 
 /* ---------- Categories ---------- */
-const CATEGORIAS = ["Aço & Estrutural","Elétrica & Automação","Hidráulica & Tubulação","EPI & Segurança","Cimento & Agregados","Fixadores & Consumíveis","Ferramentas & Equipamentos","Químicos & Tratamento","Outros"];
+// ATENÇÃO: isto já foi uma lista fixa própria ("Aço & Estrutural", "Elétrica &
+// Automação"...), só que ela nunca bateu com as categorias que os 1200+
+// materiais já cadastrados realmente usam (INSUMO, ELETRICA, EPI, HIDRAULICA,
+// SOLDA, PINTURA, BLOCO LEOPOLD — tudo maiúsculo). Resultado: o filtro de
+// Categoria em Relatórios só enxergava os poucos materiais cadastrados com o
+// texto novo, e o resto do catálogo inteiro sumia do resultado sem nenhum
+// aviso. Agora os formulários puxam as categorias que existem de verdade no
+// banco, então nunca mais ficam fora de sincronia.
+function categoriasExistentes(){
+  return Array.from(new Set((STATE.materiais||[]).map(m=>m.categoria).filter(c=>c && c!=="—"))).sort((a,b)=>a.localeCompare(b,'pt'));
+}
+const CATEGORIA_OUTRA = "__outra__";
 const UNIDADES = ["UN","M","M²","M³","KG","TON","L","PAR","SC","BR","RL"];
 // Responsáveis fixos do almoxarifado — evita redigitar sempre; o campo continua aceitando qualquer texto digitado.
 const RESPONSAVEIS_ALMOX = ["Jeferson Freitas", "Lucas Marques"];
@@ -2384,7 +2395,7 @@ function reportFilterBarHTML(){
       <div><label class="field-label">Período Inicial</label><input type="date" id="f-periodoIni" value="${fs.periodoIni}"></div>
       <div><label class="field-label">Período Final</label><input type="date" id="f-periodoFim" value="${fs.periodoFim}"></div>
       <div><label class="field-label">Material</label><select id="f-material" data-matbusca><option value="">Todos</option>${STATE.materiais.map(m=>`<option value="${m.codigo}" ${fs.material===m.codigo?'selected':''}>${m.codigo}</option>`).join("")}</select></div>
-      <div><label class="field-label">Categoria</label><select id="f-categoria"><option value="">Todas</option>${CATEGORIAS.map(c=>`<option ${fs.categoria===c?'selected':''}>${c}</option>`).join("")}</select></div>
+      <div><label class="field-label">Categoria</label><select id="f-categoria"><option value="">Todas</option>${categoriasExistentes().map(c=>`<option ${fs.categoria===c?'selected':''}>${esc(c)}</option>`).join("")}</select></div>
       <div><label class="field-label">Material Crítico</label><select id="f-critico"><option value="todos">Todos</option><option value="sim" ${fs.critico==='sim'?'selected':''}>Sim</option><option value="nao" ${fs.critico==='nao'?'selected':''}>Não</option></select></div>
       <div><label class="field-label">Fornecedor</label><select id="f-fornecedor"><option value="">Todos</option>${STATE.fornecedores.map(f=>`<option value="${f.codigo}" ${fs.fornecedor===f.codigo?'selected':''}>${esc(f.nome)}</option>`).join("")}</select></div>
       <div><label class="field-label">Nº RM</label><input id="f-numRM" value="${fs.numRM}" placeholder="RM-..."></div>
@@ -3123,13 +3134,25 @@ function openModalMaterial(codigo){
       <div><label class="field-label">Código</label><input name="codigo" value="${m?m.codigo:'MAT-0'+Math.floor(100+Math.random()*900)}" ${m?'readonly':''} required></div>
       <div><label class="field-label">Unidade</label><select name="unidade">${UNIDADES.map(u=>`<option ${m&&m.unidade===u?'selected':''}>${u}</option>`).join("")}</select></div>
       <div style="grid-column:span 2"><label class="field-label">Nome</label><input name="nome" value="${m?esc(m.nome):''}" required></div>
-      <div><label class="field-label">Categoria</label><select name="categoria">${CATEGORIAS.map(c=>`<option ${m&&m.categoria===c?'selected':''}>${c}</option>`).join("")}</select></div>
+      <div><label class="field-label">Categoria</label><select name="categoria" id="f-mat-categoria">${(()=>{
+        const existentes = categoriasExistentes();
+        // Editando um material cuja categoria já não bate com nenhuma das existentes
+        // (ex: um dos 5 que ficaram com texto fora do padrão) — mantém ela na lista
+        // em vez de trocar silenciosamente, pra não mascarar o problema.
+        const lista = (m && m.categoria && !existentes.includes(m.categoria)) ? [m.categoria, ...existentes] : existentes;
+        return lista.map(c=>`<option ${m&&m.categoria===c?'selected':''}>${esc(c)}</option>`).join("") + `<option value="${CATEGORIA_OUTRA}">+ Outra (digitar)…</option>`;
+      })()}</select></div>
+      <div id="f-mat-categoria-nova" style="display:none"><label class="field-label">Nova categoria</label><input name="categoriaNova" placeholder="Nome da categoria nova"></div>
       <div><label class="field-label">Material Crítico?</label><select name="critico"><option value="false" ${m&&!m.critico?'selected':''}>Não</option><option value="true" ${m&&m.critico?'selected':''}>Sim</option></select></div>
       <div style="grid-column:span 2;display:flex;justify-content:flex-end;gap:8px;margin-top:6px"><button type="button" class="btn btn-ghost" data-close-modal>Cancelar</button><button type="submit" class="btn btn-primary">Salvar</button></div>
     </form>
   `);
   wireModalClose();
   const fMat = document.getElementById('form-material');
+  const selCategoria = document.getElementById('f-mat-categoria');
+  const novaCategoriaBox = document.getElementById('f-mat-categoria-nova');
+  const atualizarNovaCategoria = ()=>{ novaCategoriaBox.style.display = selCategoria.value===CATEGORIA_OUTRA ? '' : 'none'; };
+  if(selCategoria){ selCategoria.onchange = atualizarNovaCategoria; atualizarNovaCategoria(); }
   fMat.onsubmit = async(e)=>{
     e.preventDefault();
     if(fMat.dataset.enviando==="1") return;
@@ -3139,7 +3162,12 @@ function openModalMaterial(codigo){
       const fd=new FormData(e.target);
       const codigo=fd.get('codigo');
       if(!m && STATE.materiais.some(x=>x.codigo===codigo)){ toast("Já existe um material com o código "+codigo+". Use outro código.","error"); return; }
-      const ok = await dbSet("materiais", codigo, {codigo, nome:fd.get('nome'), categoria:fd.get('categoria'), unidade:fd.get('unidade'), critico: fd.get('critico')==="true"});
+      let categoria = fd.get('categoria');
+      if(categoria===CATEGORIA_OUTRA){
+        categoria = (fd.get('categoriaNova')||"").trim();
+        if(!categoria){ toast("Digite o nome da categoria nova.","error"); return; }
+      }
+      const ok = await dbSet("materiais", codigo, {codigo, nome:fd.get('nome'), categoria, unidade:fd.get('unidade'), critico: fd.get('critico')==="true"});
       if(ok){ toast("Material salvo.","success"); closeModal(); }
     } finally {
       fMat.dataset.enviando = ""; if(__btn) __btn.disabled = false;
